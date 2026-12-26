@@ -5,6 +5,15 @@ const context={assert,console,navigator:{},window:{scrollTo(){}},localStorage:{s
 for(let k of ['topbar','page','tabs','quote','toast','fromSite','toSite'])context[k]={}
 vm.runInNewContext(src+`
 assert(study().ok)
+let p=assess(0);assert(p.bundle);assert.equal(p.cost,24);assert.equal(p.finish,3)
+sign(0);assert.equal(s.apps[0].state,0)
+let cash=s.cash;s.cash=0;contract(0,true);assert(!s.jobs.length);s.cash=cash
+s.apps[0].due=2;assert(!assess(0).bundle);s.apps[0].due=5
+contract(0,true);contract(0,true);assert.equal(s.jobs.length,1);assert.equal(s.cash,136);assert.equal(s.apps[0].state,1)
+next();assert.equal(s.books[0].capex,24);next();next();assert.equal(s.apps[0].connected,3)
+assert.equal(s.sites[2].c,435);assert.equal(s.apps[0].state,2)
+s=init()
+
 assert.equal(study(s,s.apps[0]).over[2],70)
 assert(study(s,s.apps[1]).ok)
 function plan(k,i,b){fromSite.value=i;toSite.value=b;build(k,i,b);assert(!quote.innerHTML.includes('disabled'),quote.innerHTML);order()}
@@ -19,24 +28,25 @@ plan(3,9,1);for(let i=0;i<4;i++)next();assert.equal(s.sites[1].d,255);assert.equ
 assert.equal(s.apps[0].state,4)
 s=init();sign(2);assert.equal(study().gen[3],240)
 for(let i=0;i<120;i++)next()
-assert(Number.isFinite(s.cash));console.log('All scenarios passed')
+assert.equal(s.books.length,12);assert(Number.isFinite(s.cash));console.log('All scenarios passed')
 s=init();assert.equal(s.sites.filter(v=>v.n).length,915);assert.equal(s.edges.length,1020)
 assert.equal(s.sites.filter(v=>v.kv===77&&v.n).length,803)
 let fake={}, documentStub={getElementById(k){return fake[k]??={}}}
 globalThis.document=documentStub
-assert.equal(mapMode,1)
-go(0);assert(page.innerHTML.includes('地理院地図'))
-for(let [code,pt] of Object.entries(geoBase)){
- assert(codes[code]);assert(pt[0]>33&&pt[0]<37&&pt[1]>134&&pt[1]<138)
- for(let z of [5,8,14,18]){
- let a=unproject(...project(pt,z),z);assert(Math.abs(pt[0]-a[0])<1e-9&&Math.abs(pt[1]-a[1])<1e-9)
- }
-}
-assert.equal(geoPoint('H'),geoPoint('BK'));assert.equal(geoPoint('AA'),undefined)
-assert.equal(geoPoint('神AH')[2],'W1191834021')
+go(2);assert(fake.assetHits.innerHTML.includes('続きを表示'))
+assetType=1;assetText='西播線';assetList();assert(fake.assetHits.innerHTML.includes('西播線'))
+assetType=0;assetText=''
+go(1);review(0);assert(sheet.innerHTML.includes('条件付き契約'))
+go(4);assert(page.innerHTML.includes('月次決算'))
+assert(!reading)
+go(0);assert(fake.network.innerHTML.includes('data-act="2"'))
+activity(2);assert(sheet.innerHTML.includes('播磨データセンター'))
+contract(0,true);go(3);assert(page.innerHTML.includes('契約内容'))
+s=expand(JSON.parse(localStorage.getItem(key)));assert.equal(s.jobs.length,1);assert.equal(s.apps[0].state,1)
+for(let m=0;m<3;m++)next()
+assert.equal(s.apps[0].state,2)
+s=init();go(0);assert(page.innerHTML.includes('関西系統概略図'));assert(!page.innerHTML.includes('地理院地図'))
 assert(belongs('CN',24));assert(belongs('BK',20))
-reading=true;mapMode=2;go(0);assert(page.innerHTML.includes('less_mapping_31.pdf#page=2'))
-mapMode=0;go(0)
 function shown(){return +fake.caption.textContent.split(' ')[0]}
 assert.equal(shown(),112)
 for(let kv of [500,275,154,77]){voltage(kv);assert.equal(shown(),s.sites.filter(v=>v.n&&v.kv===kv).length)}
@@ -95,12 +105,10 @@ for(let id in tajimaLines)assert(registry[tajimaId(id)])
 for(let kv of [77,33,0]){voltage(kv);assert(!fake.network.innerHTML.includes('NaN'))}
 showType=1;queryText='豊岡';listRefs()
 assert(fake.refHits.innerHTML.includes('1件'));assert(fake.refHits.innerHTML.includes('姫F1・姫F2'))
-geoList('豊岡');assert(fake.geoHits.innerHTML.includes('1件'))
 results('豊岡変電所');assert(fake.hits.innerHTML.includes('1件'))
 openToyooka();assert(sheet.innerHTML.includes('新綾部側')&&sheet.innerHTML.includes('奥多々良木側'))
 assert.equal(stationCards(study()).split('豊岡変電所').length,2)
 assert(!stationCards(study()).includes('豊岡('))
-assert.equal(geoPoint('姫F1'),geoPoint('姫F2'))
 assert(report('姫F1').includes('豊岡支線'))
 console.log('Toyooka single station, two bank groups, '+Object.keys(tajimaLines).length+' route records passed')
 pickSheet(12);assert(fake.refHits.innerHTML.includes('御着'));detailRef(refKeys.indexOf('姫BQ'));assert(sheet.innerHTML.includes('9 MW'))
