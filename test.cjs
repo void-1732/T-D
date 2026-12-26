@@ -36,4 +36,18 @@ locate(low);assert(fake.network.innerHTML.includes('木代'));site(low);assert(s
 plan(0,low);let oldCap=s.sites[low].c;next();next();next();assert.equal(s.sites[low].c,oldCap+30)
 let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,986)
 console.log('Map layers, zoom, lookup, migration and 77kV passed')
+
+s=init()
+let parents=upstream(s).parent
+let route=i=>{let path=[];while(i>=0){path.push(i);assert(path.length<=5);i=parents[i]}return path}
+let path=s.sites.map((_,i)=>route(i)).find(a=>a.map(i=>s.sites[i].kv).join()==='77,154,275,500')
+assert(path)
+let probe={w:3,state:0,i:path[0]},base=study(),check=study(s,probe),reverse=study(s,{...probe,w:-4})
+for(let i of path){assert.equal(check.load[i]-base.load[i],3);assert.equal(reverse.gen[i],4)}
+let high=path.at(-1)
+s.sites[high].c=base.load[high]+1
+assert(!study(s,probe).ok)
+change(s,{i:high,kind:0})
+assert(study(s,probe).ok)
+console.log('Four voltage levels, reverse injection and upstream capacity passed')
 `,context)
