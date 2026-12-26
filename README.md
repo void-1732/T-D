@@ -58,3 +58,9 @@ Node.js で node test.cjs を実行。画面要素と保存先を模擬して、
 国土地理院の[標準地図](https://maps.gsi.go.jp/development/ichiran.html)をオンライン表示。Web Mercator で投影しています。geoBase の32地点は Mapcarta 上で公開された OpenStreetMap の代表点です。© OpenStreetMap contributors、[ODbL](https://www.openstreetmap.org/copyright)。各地点の3番目の値は出典IDです。緯度・経度の掲載は設備の測量や公式確認を意味しません。登録地点以外に概略図の位置を代入しません。位置調整は端末内に保存します。
 
 公式図へのリンクを上位2ページと地域31図に区分し、各地域図に表示される上位記号を検索対象に追加。奈2は地域図20の木津側を参照し、BKと京DKを結ぶゲーム上の経路として採用。方向欄の原文と区別し、計1,020区間の初期モデルとしました。現実の分岐や開閉状態までは再現していません。
+
+## v7 豊岡・但馬
+
+[地域図10](https://www.kansai-td.co.jp/interchange/takusou/pdf/154kv_less_mapping_10.pdf#page=2) の姫Fは1地点で、[空容量一覧19ページ](https://www.kansai-td.co.jp/interchange/takusou/pdf/154kv_less_space.pdf#page=19) では姫F1・姫F2に分かれます。検索、地理院地図、概略図、設備一覧は地点ごとに表示し、容量、契約、工事と既存セーブのインデックスは設備ごとに維持しています。姫10・姫12をどちらの変圧器に割り当てるかは推定しません。
+
+末尾に #toyooka を付けると豊岡の分岐図を開きます。全域ボタンで地域図10の対象全体に戻ります。地域図の経路は手作業で整理した模式表示で、鉄塔の座標、開閉状態を示すものではありません。京33の区域境界は[地域図7](https://www.kansai-td.co.jp/interchange/takusou/pdf/154kv_less_mapping_07.pdf#page=2)も参照。関西全域の概略図は[上位図](https://www.kansai-td.co.jp/interchange/takusou/pdf/154kv_more_mapping.pdf)などを参考にした経路と端点の関係を分け、後者は破線で切り替え可能にしました。
