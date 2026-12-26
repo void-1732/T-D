@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'), vm=require('node:vm'),fs=require('node:fs')
-const src=fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]
+const src=fs.readFileSync('public-grid.js','utf8')+'\n'+fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]
 let saved
 const context={assert,console,navigator:{},window:{scrollTo(){}},localStorage:{setItem(k,v){saved=v},getItem(){return saved}},setTimeout(){},clearTimeout(){},sheet:{showModal(){},close(){}}}
 for(let k of ['topbar','page','tabs','quote','toast','fromSite','toSite'])context[k]={}
@@ -13,14 +13,14 @@ next();next();assert.equal(s.apps[0].state,1);next();assert.equal(s.apps[0].stat
 assert.equal(s.sites[2].c,435)
 s=JSON.parse(localStorage.getItem(key));assert.equal(study().load[2],355)
 for(let i=0;i<5;i++)go(i)
-s=init();let prior=risk();plan(1,2,6);for(let i=0;i<5;i++)next();assert.equal(s.edges.length,987);assert(risk()<prior)
+s=init();let prior=risk();plan(1,2,6);for(let i=0;i<5;i++)next();assert.equal(s.edges.length,983);assert(risk()<prior)
 plan(2,9,1);for(let i=0;i<9;i++)next();assert.equal(s.sites[9].d,120)
 plan(3,9,1);for(let i=0;i<4;i++)next();assert.equal(s.sites[1].d,255);assert.equal(s.sites[9].n,0)
 assert.equal(s.apps[0].state,4)
 s=init();sign(2);assert.equal(study().gen[3],240)
 for(let i=0;i<120;i++)next()
 assert(Number.isFinite(s.cash));console.log('All scenarios passed')
-s=init();assert.equal(s.sites.filter(v=>v.n).length,915);assert.equal(s.edges.length,986)
+s=init();assert.equal(s.sites.filter(v=>v.n).length,915);assert.equal(s.edges.length,982)
 assert.equal(s.sites.filter(v=>v.kv===77&&v.n).length,803)
 let fake={}, documentStub={getElementById(k){return fake[k]??={}}}
 globalThis.document=documentStub
@@ -34,10 +34,29 @@ results('上牧');assert(fake.hits.innerHTML.includes('上牧'))
 let low=s.sites.findIndex(v=>v.code==='北A')
 locate(low);assert(fake.network.innerHTML.includes('木代'));site(low);assert(sheet.innerHTML.includes('77 / 22'))
 plan(0,low);let oldCap=s.sites[low].c;next();next();next();assert.equal(s.sites[low].c,oldCap+30)
-let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,986)
+let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,982)
 console.log('Map layers, zoom, lookup, migration and 77kV passed')
 
 s=init()
+assert(!s.edges.some(e=>disputed(e.id)))
+for(let v of s.sites.filter(v=>v.n))assert(registry[v.code])
+for(let e of s.edges)assert.equal(registry[e.id][0][2],s.sites[e.a].code+'→'+s.sites[e.b].code)
+assert.equal(registry['姫BQ'][0][7],0);assert.equal(registry['姫BQ'][0][6],9)
+assert.equal(registry['姫BQ'][1][7],null);assert.equal(registry['北A'][0][5],-24)
+assert.equal(registry['和BQ'][0][1],33)
+assert.equal(sheetList.length,31)
+setReading(true)
+for(let i=1;i<=31;i++){pickSheet(i);assert(refKeys.some(k=>belongs(k,i)));assert(!fake.network.innerHTML.includes('NaN'))}
+pickSheet(12);assert(fake.refHits.innerHTML.includes('御着'));detailRef(refKeys.indexOf('姫BQ'));assert(sheet.innerHTML.includes('9 MW'))
+setReading(false)
+for(let path of upstream(s).paths)for(let j=1;j<path.length;j++)assert(s.edges.some(e=>[e.a,e.b].includes(path[j-1])&&[e.a,e.b].includes(path[j])))
+let isolated=copy(s);isolated.edges=[];assert(upstream(isolated).parent.every(p=>p===-1))
+console.log('31 sheets, public data, no proximity fallback passed')
+// 合成した4段の試験系統。公表系統にこの経路の存在は仮定しない。
+s=init()
+let ids=[77,154,275,500].map(v=>s.sites.findIndex(x=>x.kv===v&&x.n))
+s.edges=s.edges.filter(e=>!ids.includes(e.a)&&!ids.includes(e.b))
+ids.slice(1).forEach((b,j)=>s.edges.push({a:ids[j],b,kv:s.sites[ids[j]].kv,c:3000,n:2}))
 let parents=upstream(s).parent
 let route=i=>{let path=[];while(i>=0){path.push(i);assert(path.length<=5);i=parents[i]}return path}
 let path=s.sites.map((_,i)=>route(i)).find(a=>a.map(i=>s.sites[i].kv).join()==='77,154,275,500')
