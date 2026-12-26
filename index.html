@@ -14,6 +14,16 @@ main select,input{background:white;border:1px solid #d5e3e5;margin:0;width:100%;
 input{margin-top:16px}.legend{padding:9px 0;color:#516b77}
 @media(min-width:850px){body{max-width:1100px}nav{width:min(1100px,100%)}.dashboard{display:grid;grid-template-columns:1.4fr 1fr;gap:24px}.stats{margin:12px 0 0 0}header{padding-inline:30px}#network{max-width:560px;margin:auto}}
 .source{display:block;padding:10px 0;font-size:13px;font-weight:650}.refitem{display:block;width:100%;border-bottom:1px solid #deebeb;border-radius:0;font-size:13px}.refitem b{white-space:nowrap}.refs select{margin-top:7px;font-size:14px}.switch button{font-size:14px}.refs p{line-height:1.4}#refHits{max-height:54vh;overflow:auto}.refs .source{background:#e4f6ee;padding:10px;margin-top:6px;border-radius:9px;text-align:center;text-decoration:none}.refs{padding:12px}.legend{line-height:1.6}
+#earth{height:clamp(340px,57dvh,650px);position:relative;overflow:hidden;touch-action:none;background:#dfeaec;isolation:isolate;user-select:none}
+#raster img{width:256px;height:256px;position:absolute;inset:0 auto auto 0;pointer-events:none;max-width:none}
+#markers .gPin{position:absolute;padding:0;margin:0;width:15px;height:15px;border-radius:100%;border:2px solid white;transform:translate(-50%,-50%);box-shadow:0 1px 5px #102e3999;touch-action:none}
+#markers .gPin:after{content:"";position:absolute;inset:-8px}
+#markers .chosen{outline:3px solid #142d40;z-index:2}
+#markers span{background:#fffffff5;position:absolute;top:-5px;color:#163945;border-radius:5px;box-shadow:0 1px 4px #11272938;white-space:nowrap;font-size:12px;padding:2px 5px}
+#credit{position:absolute;bottom:0;right:0;background:#ffffffee;padding:3px 8px;font-size:11px;color:#155860}
+#geoErr{background:white;position:absolute;left:6px;right:60px;bottom:24px;padding:6px;font-size:12px;border-radius:8px;pointer-events:none}
+.cross{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:30px;color:#b11a46;text-shadow:0 0 3px white;z-index:3;pointer-events:none}
+#gsiOpen{font-size:12px}
 </style>
 <header id="topbar"></header><main id="page"></main><nav id="tabs"></nav><dialog id="sheet"></dialog><div id="toast" role="status"></div>
 <script src="public-grid.js"></script><script>
@@ -36,16 +46,24 @@ for(let id of '30-A 30-B 64 65 66 101 103 110 111 113 114 115 116 117 120 121 12
  })
  if(!ends.every(Boolean))throw Error(id);corrected.set(id,ends)
 }
+corrected.set('奈2',['BK','京DK'])
 function reconcile(g){
  let idx=Object.fromEntries(g.sites.map((v,i)=>[v.code,i]))
  for(let v of g.sites)if(codes[v.code]){v.area=codes[v.code][3];v.name=codes[v.code][1]}
  let ids=new Set(g.edges.map(e=>String(e.id)))
+ if(!g.revision6){
+  if(g.sites[idx.BK]?.n&&g.sites[idx.京DK]?.n){
+   let [name,kv,,n,c]=registry['奈2'][0]
+   g.edges.push({id:'奈2',name,kv,n,c,a:idx.BK,b:idx.京DK});ids.add('奈2')
+  }
+  g.revision6=true
+ }
  if(!g.revision5)for(let [id,[x,y]] of corrected){
   let a=idx[x],b=idx[y],[name,kv,,n,c]=registry[id][0]
   if(!ids.has(id)&&g.sites[a]?.n&&g.sites[b]?.n)g.edges.push({a,b,id,name,kv,n,c})
  }
  g.revision5=true
- g.edges=g.edges.filter(e=>!['102','133','134','235','236','237','247','奈2'].includes(String(e.id)))
+ g.edges=g.edges.filter(e=>e.id!=='奈2'||g.sites[e.b].code==='京DK').filter(e=>!['102','133','134','235','236','237','247'].includes(String(e.id)))
  return g
 }
 function expand(g){
@@ -155,7 +173,7 @@ function seed(){return {m:0,cash:160,sites:original.map(([name,x,y,n,c,d])=>({na
 const pdfBase='https://www.kansai-td.co.jp/interchange/takusou/pdf/154kv_'
 const indexURL='https://www.kansai-td.co.jp/consignment/disclosure/distribution-equipment/mapping.html'
 const originalGrid=initial()
-const disputed=k=>['102','133','134','235','236','237','247','奈2'].includes(String(k))
+const disputed=k=>['102','133','134','235','236','237','247'].includes(String(k))
 
 const refKeys=Object.keys(registry)
 const isLine=k=>/^30-[AB]$/.test(k)||/^[北姫神滋南和京奈]?\d+$/.test(k)
@@ -193,13 +211,16 @@ function report(k){
  if(isWire){
   let ends=corrected.get(k)||arr[0][2].split('→')
   if(!disputed(k)&&ends.every(x=>codes[x])&&v>=77)str+='<p>計画図の両端　'+ends.map(x=>codes[x][1]+'（'+x+'）').join(' － ')+'</p>'
-  if(corrected.has(k)&&ends.join('→')!==arr[0][2])str+='<small>一覧の方向欄は原文のまま表示し、計画図では同一変電所の対応電圧に接続しています。</small>'
+  if(k==='奈2')str+='<small>奈良の公式地域図20に合わせ、木津（京DK）側に接続。方向欄の京DLは原文を保持しています。</small>'
+  else if(corrected.has(k)&&ends.join('→')!==arr[0][2])str+='<small>一覧の方向欄は原文のまま表示し、計画図では同一変電所の対応電圧に接続しています。</small>'
  }
  if(disputed(k))str+='<p>潮流の正方向のみを掲載。地域図で直結を確認できないため、ゲームの経路から除外しました。</p>';str+='<small>2026年12月23日時点。― は数値の記載なし。予想潮流の符号は資料の潮流正方向に従います。実測値・接続保証ではありません。</small>'
- str+=refs.length?refs.map(d=>external(mapURL(d),sheetList[d-1][0]+' の公式図')).join(''):external(v<154?indexURL:mapURL(0),'公式マッピング')
+ if(v>=154)str+=external(mapURL(0)+'#page='+(k==='AE'||Number(k)>=200?2:1),'公式全体図')
+ if(refs.length)str+=refs.map(d=>external(mapURL(d),sheetList[d-1][0]+' の公式図')).join('')
+ else if(v<154)str+=external(indexURL,'地域図一覧')
  if(targets.length)str+='<details><summary>関連する送電線（電圧照合後）（'+targets.length+'）</summary>'+targets.map(id=>btn(id+' '+registry[id][0][0]+' '+registry[id][0][2],'detailRef('+refKeys.indexOf(id)+')')).join('')+'</details>'
  let i=s.sites.findIndex(v=>v.code===k&&v.n)
- if(i>=0)str+=btn('ゲーム内の設備計画を開く','toPlan('+i+')','primary')
+ if(i>=0)str+=geoCard(i)+btn('ゲーム内の設備計画を開く','toPlan('+i+')','primary')
  return str
 }
 function toPlan(i){sheet.close();reading=false;district=0;render();site(i)}
@@ -207,7 +228,7 @@ function detailRef(i){let k=refKeys[i];modal(registry[k][0][0],report(k))}
 function sourcePanel(){
  let opts='<option value="0">全地域・全設備</option>'+sheetList.map(([t],i)=>'<option value="'+(i+1)+'" '+(i+1===district?'selected':'')+'>'+prefecture(i+1)+' ／ '+t+'</option>').join('')
  let f=sheetList[district-1]
- return '<div class="card refs"><h3>地域別の公式図と公表値</h3><select aria-label="公式図の地域" onchange="pickSheet(+this.value)">'+opts+'</select>'+(f?'<p><small>'+f[1]+'　'+f[2]+'時点</small></p>'+external(mapURL(district),'公式図で配置・色・線種を見る'):external(indexURL,'154kV未満の公式図 全31地域')+external(mapURL(0),'154kV以上の公式図'))+'<p><small>第5版 ｜ 地名に基づく概略配置です。位置は推定で、線は潮流方向欄と電圧から整理した関係を示します。同一地点の設備はタップして選択できます。実際の分岐・開閉所・線種は公式図をご覧ください。</small></p></div>'
+ return '<div class="card refs"><h3>地域別の公式図と公表値</h3><select aria-label="公式図の地域" onchange="pickSheet(+this.value)">'+opts+'</select>'+(f?'<p><small>'+f[1]+'　'+f[2]+'時点</small></p>'+external(mapURL(district),'公式図で配置・色・線種を見る'):external(indexURL,'154kV未満の公式図 全31地域')+external(mapURL(0),'154kV以上の公式図'))+'<p><small>公式図は模式図です。アプリの概略図は潮流方向欄と電圧から整理した関係を示します。実際の分岐・開閉所・線種は公式図をご覧ください。</small></p></div>'
 }
 function directory(){
  return '<div class="card"><h3>公表設備の検索</h3><small>22・33kVを含む設備一覧　2026年12月23日</small><input id="refFind" placeholder="例　御着、姫BQ、山下線、熊野市" oninput="queryText=this.value;limit=60;listRefs()"><div class="layers">'+['すべて','変電所','送電線'].map((v,i)=>btn(v,'changeKind('+i+')',i===showType?'sel':'')).join('')+'</div><div id="refHits"></div></div>'
@@ -230,7 +251,7 @@ function pickSheet(d){
  else{let xx=subset.map(a=>a[0]),yy=subset.map(a=>a[1]),l=Math.min(...xx),r=Math.max(...xx),t=Math.min(...yy),b=Math.max(...yy);cx=(l+r)/2;cy=(t+b)/2;zoom=Math.min(14,420/(r-l+13),488/(b-t+13))}
  render()
 }
-function setReading(v){reading=v;zone='';district=0;mode=0;region('')}
+function setReading(v){selected=-1;editing=false;if(!v&&mapMode===2)mapMode=0;reading=v;zone='';district=0;mode=0;region('')}
 function controls(){return '<div class="layers switch">'+btn('公表資料', 'setReading(true)', reading?'sel':'')+btn('ゲーム内の系統','setReading(false)',reading?'':'sel')+'</div>'}
 function refLayer(){
  return '<div class="layers">'+btn('出力制御の可能性','mode=0;render()',!mode?'sel':'')+btn('電圧で色分け','mode=1;render()',mode?'sel':'')+'</div>'+(!mode?'<div class="legend">🔵 有の記載あり　⚪ 記載なし　● 灰色は未確認<br>一覧の区分を表示。複数の変圧器群は「有」を優先。公式図の色とは異なる場合があります。</div>':'')
@@ -267,9 +288,9 @@ const paths=['M5 6L12 17 19 6H5 M8 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 6a3 3 0 1 1-
 function icon(i){return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[i]+'"/></svg>'}
 const tag=(t,c='')=>'<span class="tag '+c+'">'+t+'</span>',btn=(t,a,c='',off=false)=>'<button class="'+c+'" onclick="'+a+'" '+(off?'disabled':'')+'>'+t+'</button>',row=(a,b)=>'<div class="row"><span>'+a+'</span><b>'+b+'</b></div>',card=t=>'<div class="card">'+t+'</div>',title=(t,a='')=>'<h2 class="row">'+t+a+'</h2>',color=p=>p>=100?'#cb4555':p>=80?'#e48621':'#00856d',bar=p=>'<div class="bar"><i style="display:block;width:'+Math.min(p,100)+'%;background:'+color(p)+'"></i></div>'
 function modal(t,body){sheet.innerHTML='<div class="row"><strong>'+t+'</strong>'+btn('×','sheet.close()','close')+'</div>'+body;sheet.showModal();sheet.scrollTop=0}
-function go(i){if(i){reading=false;district=0}tab=i;sheet.close();render();window.scrollTo(0,0)}
+function go(i){if(i){selected=-1;editing=false;if(mapMode===2)mapMode=0;reading=false;district=0}tab=i;sheet.close();render();window.scrollTo(0,0)}
 let zone='',layer=0,zoom=1,cx=235,cy=280,focusId=-1,coords=[],pointers=new Map(),dragged=false,startPt
-const areaOptions=()=>'<option value="">関西全域</option>'+Object.entries(areas).map(([k,a])=>'<option value="'+k+'" '+(k===zone?'selected':'')+'>'+a[0]+'</option>').join('')
+const areaOptions=(which=zone)=>'<option value="">関西全域</option>'+Object.entries(areas).map(([k,a])=>'<option value="'+k+'" '+(k===which?'selected':'')+'>'+a[0]+'</option>').join('')
 function areaBar(){return '<div class="row"><select aria-label="表示エリア" onchange="region(this.value)">'+areaOptions()+'</select>'+btn('検索','lookup()','searchBtn')+'</div>'}
 // 地名を基にしたゲーム専用の概略座標。実施設の座標ではない。
 const anchors={
@@ -314,7 +335,114 @@ function terrain(X,Y){
  for(let [t,x,y] of [['大阪湾',188,325],['播磨灘',81,299],['日本海',116,30],['琵琶湖',369,139],['紀伊水道',121,415]])d+='<text x="'+X(x)+'" y="'+Y(y)+'" text-anchor="middle" fill="#558a9f" font-size="12">'+t+'</text>'
  return d
 }
+// 地理院標準地図。概略図の座標は使用しない。
+const geoBase={"C":[34.98446,135.3464,"W110682956"],"神AH":[34.77801,135.42297,"W1191834021"],"姫F1":[35.5412,134.81513,"W799283877"],"A":[34.86174,134.4258,"W241822631"],"B":[34.93195,135.11009,"W170605907"],"F":[34.96978,135.61905,"W169031921"],"G":[34.86561,135.89758,"W161870227"],"H":[34.73493,135.71471,"W161727149"],"P":[34.59739,135.64797,"W169359724"],"AC":[34.86052,135.65722,"W170693194"],"AM":[34.80199,134.85656,"W325868333"],"AN":[34.75938,134.95924,"W961857473"],"AO":[34.7113,135.08651,"W185032690"],"AV":[34.81477,135.536,"W505704354"],"BD":[34.86886,135.5086,"W110847000"],"BE":[35.00686,136.14249,"W190734269"],"BN":[34.37955,135.36116,"W191880853"],"BQ":[34.49824,135.72547,"N11250631836"],"BT":[34.32089,135.12623,"W1344336054"],"CB":[34.70658,135.38761,"W703936218"],"CC":[34.68344,135.43639,"W1300383786"],"CD":[34.74259,135.42727,"W208072161"],"CE":[34.71578,135.45472,"W282865965"],"CM":[34.92817,135.75189,"W191799657"],"CN":[35.11303,136.10538,"W192288085"],"CQ":[34.73863,135.5966,"W191412271"],"CV":[34.67527,135.59617,"W191539360"],"DD":[34.6064,135.60802,"W159818212"],"DF":[34.57635,135.50629,"W191434705"],"京AA":[35.29181,135.11771,"W842541083"],"京DC":[34.87337,135.77612,"W262535107"],"京DK":[34.73287,135.79292,"W1300667092"]}
+let geoEdits={}
+try{geoEdits=JSON.parse(localStorage.getItem('grid-points-1')||'{}')||{}}catch{}
+const geoKey=k=>k==='姫F2'?'姫F1':siteKey(k)
+const geoPoint=k=>geoEdits[geoKey(k)]||geoBase[geoKey(k)]
+const tileHome='https://maps.gsi.go.jp/development/ichiran.html'
+const gsiURL=([lat,lon],z=17)=>'https://maps.gsi.go.jp/index_m.html#'+z+'/'+lat.toFixed(6)+'/'+lon.toFixed(6)+'/&base=std&ls=std&disp=1&vs=c1g1j0h0k0l0u0t0z0r0s0m0f1'
+const gsiAreas={姫:[35.12,134.74,9],神:[34.79,135.12,9],京:[35.24,135.52,9],滋:[35.19,136.09,9],若:[35.57,135.82,10],北:[34.80,135.54,11],南:[34.53,135.46,10],奈:[34.4,135.86,9],和:[33.96,135.48,9],外:[36.8,137.55,10]}
+const initialView=[34.86,135.45,8]
+let mapMode=1,view=[...initialView],selected=-1,editing=false,geoKV=0,redraw=null,geoArea=''
+function project([lat,lon],z){
+ let size=256*2**z
+ return [(lon+180)/360*size,(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*size/2]
+}
+function unproject(x,y,z){
+ let size=256*2**z
+ return [Math.atan(Math.sinh(Math.PI*(1-2*y/size)))*180/Math.PI,x/size*360-180,z]
+}
+function geoGo(i,edit=false){
+ sheet.close();selected=i;editing=edit;tab=0;mapMode=1;geoKV=0
+ let v=s.sites[i],pt=geoPoint(v.code)
+ geoArea=v.area;view=pt?[pt[0],pt[1],16]:[...(gsiAreas[v.area]||initialView)]
+ render();window.scrollTo(0,0)
+}
+function savePoint(clear=false){
+ let v=s.sites[selected],id=geoKey(v.code),copy={...geoEdits}
+ if(clear)delete copy[id];else copy[id]=view.slice(0,2)
+ try{localStorage.setItem('grid-points-1',JSON.stringify(copy))}catch{return notify('位置を保存できませんでした')}
+ geoEdits=copy;geoGo(selected)
+}
+function geoCard(i){
+ let v=s.sites[i],p=geoPoint(v.code)
+ return btn(p?'地理院地図で位置を見る':'地理院地図で位置を指定','geoGo('+i+','+(!p)+')','wide')
+}
+function geoSearch(){
+ modal('地理院地図で検索','<input id="geoQ" placeholder="変電所名・記号・電圧" oninput="geoList(this.value)"><div id="geoHits"></div>');geoList('')
+}
+function geoList(q){
+ let norm=t=>t.normalize('NFKC').replace(/変電所|\s/g,'').toUpperCase(),a=(reading?originalGrid:s).sites.flatMap((v,i)=>v.n&&norm(label(i)).includes(norm(q))?[i]:[])
+ a.sort((i,j)=>Number(!!geoPoint(s.sites[j].code))-Number(!!geoPoint(s.sites[i].code)))
+ document.getElementById('geoHits').innerHTML='<small>'+a.length+'件・先頭50件</small>'+a.slice(0,50).map(i=>btn(row(label(i),geoPoint(s.sites[i].code)?'表示':'位置未登録'),'geoGo('+i+')','refitem')).join('')
+}
+function realMap(){
+ let v=(reading?originalGrid:s).sites[selected],p=v&&geoPoint(v.code),local=v&&geoEdits[geoKey(v.code)]
+ let count=new Set((reading?originalGrid:s).sites.filter(x=>x.n&&geoPoint(x.code)).map(x=>geoKey(x.code))).size
+ return '<div class="row"><select aria-label="地理院地図の地域" onchange="geoArea=this.value;view=[...(gsiAreas[this.value]||initialView)];selected=-1;editing=false;render()">'+areaOptions(geoArea)+'</select>'+btn('設備検索','geoSearch()','searchBtn')+'</div><div class="layers">'+[0,500,275,154,77].map(k=>btn(k?k+' kV':'全電圧','geoKV='+k+';render()',geoKV===k?'sel':'')).join('')+'</div>'+
+ '<div class="atlas"><div id="earth" aria-label="国土地理院 標準地図"><div id="raster"></div><div id="markers"></div></div><aside>'+btn('＋','redraw(1)')+btn('−','redraw(-1)')+btn('全域','geoArea=String();view=[...initialView];editing=false;selected=-1;render()')+'</aside><a id="credit" target="_blank" rel="noopener" href="'+tileHome+'">地理院タイル（標準地図）</a><div id="geoErr" hidden>背景地図を取得できません。下の地理院地図リンクをご利用ください。</div></div>'+
+ '<a class="source" target="_blank" rel="noopener" id="gsiOpen" href="'+gsiURL(view,view[2])+'">地理院地図を開く</a>'+
+ (v?card('<b>'+label(selected)+'</b><p>'+(editing?'地図を動かし、中心の十字を設備に合わせてください。':!p?'位置未登録。地域の中心を表示中です。':(local?'端末で指定した位置':'公開地図の代表点')+' ／ '+p[0].toFixed(5)+' , '+p[1].toFixed(5))+'</p>'+
+ (editing?btn('中心をこの端末に登録','savePoint()','primary')+btn('キャンセル','geoGo('+selected+')','wide'):btn('設備を開く','chooseNode('+selected+')','primary')+btn(p?'位置を調整':'位置を指定','editing=true;render()','wide')+(local?btn('位置の変更を取り消す','savePoint(true)','wide'):'')+(p?.[2]?external('https://mapcarta.com/ja/'+p[2],'位置の出典を確認'):''))):'')+
+ '<p class="legend">位置登録済み '+count+'地点。設備の位置は地理院タイルの上に独自に重ねています。未登録の設備と送電線の推定経路は表示しません。<br>位置データ <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors（ODbL）</a> ／ Mapcarta。測量値ではありません。</p>'
+}
+function mountEarth(){
+ const el=document.getElementById('earth')
+ if(!el?.getBoundingClientRect)return
+ const tiles=document.getElementById('raster'),pins=document.getElementById('markers'),link=document.getElementById('gsiOpen'),err=document.getElementById('geoErr')
+ const active=new Map(),pool=new Map()
+ let moved=false,hit=null
+ redraw=(step=0,dx=0,dy=0,at=[0,0])=>{
+  let [a,b,z]=view,[x,y]=project(view,z),nz=Math.max(5,Math.min(18,z+step)),f=2**(nz-z)
+  x=(x+at[0]-dx)*f-at[0];y=(y+at[1]-dy)*f-at[1]
+  view=unproject(x,y,nz);view[0]=Math.max(20,Math.min(46,view[0]));view[1]=Math.max(122,Math.min(154,view[1]))
+  let [cx,cy]=project(view,nz),w=el.clientWidth,h=el.clientHeight,l=cx-w/2,t=cy-h/2
+  link.href=gsiURL(view,nz);link.textContent='地理院地図で開く ↗　'+view[0].toFixed(5)+' , '+view[1].toFixed(5)+'　Z'+nz
+  let live=new Set()
+  for(let i=Math.floor(l/256);i<=(l+w)/256;i++)for(let j=Math.floor(t/256);j<=(t+h)/256;j++){
+   let k=nz+'/'+i+'/'+j;live.add(k)
+   let im=pool.get(k)
+   if(!im){im=new Image();im.alt='';im.draggable=false;im.onerror=()=>{if(pool.has(k)){im.dataset.failed=1;err.hidden=false}};im.src='https://cyberjapandata.gsi.go.jp/xyz/std/'+k+'.png';tiles.append(im);pool.set(k,im)}
+   im.style.transform='translate('+(256*i-l)+'px,'+(256*j-t)+'px)'
+  }
+  for(let [k,im] of pool)if(!live.has(k)){im.remove();pool.delete(k)}
+  err.hidden=![...pool.values()].some(im=>im.dataset.failed)
+  let seen=new Set(),html='',boxes=[]
+  let list=(reading?originalGrid:s).sites.map((v,i)=>[v,i]).filter(([v])=>v.n&&geoPoint(v.code)&&(!geoKV||v.kv===geoKV)).sort(([a,i],[b,j])=>i===selected?-1:j===selected?1:b.kv-a.kv)
+  for(let [v,i] of list){
+   let key=geoKey(v.code);if(seen.has(key))continue;seen.add(key)
+   let [px,py]=project(geoPoint(v.code),nz);px-=l;py-=t
+   if(px<0||py<0||px>w||py>h)continue
+   let dir=px>w-98?-1:1,len=v.name.length*13+16,left=dir>0?px+10:px-10-len
+   let show=i===selected||!boxes.some(([a,b,c])=>Math.abs(py-b)<23&&left<a+c&&left+len>a)
+   if(show)boxes.push([left,py,len])
+   html='<button data-geo="'+i+'" aria-label="'+v.name+'" class="gPin '+(i===selected?'chosen':'')+'" style="left:'+px+'px;top:'+py+'px;background:'+shades[v.kv]+'">'+(show?'<span style="'+(dir>0?'left':'right')+':15px">'+v.name+'</span>':'')+'</button>'+html
+  }
+  pins.innerHTML=html+(editing?'<b class="cross">＋</b>':'')
+ }
+ function pos(e){let r=el.getBoundingClientRect();return [e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2]}
+ let base=0
+ function dist(){let [a,b]=active.values();return Math.hypot(a[0]-b[0],a[1]-b[1])}
+ el.onpointerdown=e=>{if(!active.size){hit=e.target.closest('[data-geo]')?.dataset.geo;moved=false}active.set(e.pointerId,pos(e));el.setPointerCapture(e.pointerId);if(active.size===2){base=dist();moved=true}}
+ el.onpointermove=e=>{let a=active.get(e.pointerId);if(!a)return;let b=pos(e),dx=b[0]-a[0],dy=b[1]-a[1];if(!moved&&Math.hypot(dx,dy)<4)return;moved=true;active.set(e.pointerId,b)
+ if(active.size===1)redraw(0,dx,dy);else if(active.size===2){let d=dist(),[u,v]=active.values();if(d>base*1.45||d<base/1.45){redraw(d>base?1:-1,0,0,[(u[0]+v[0])/2,(u[1]+v[1])/2]);base=d}}}
+ el.onpointercancel=e=>{active.delete(e.pointerId);moved=true}
+ el.onpointerup=e=>{active.delete(e.pointerId);if(!moved&&!editing&&hit!=null){selected=+hit;render()}}
+ el.onkeydown=e=>{let id=e.target.closest('[data-geo]')?.dataset.geo;if(id!=null&&e.key==='Enter')geoGo(+id)}
+ el.onwheel=e=>{e.preventDefault();redraw(e.deltaY<0?1:-1,0,0,pos(e))}
+ window.onresize=()=>{if(el.isConnected)redraw()}
+ redraw()
+}
+
 function map(){
+ let switcher='<div class="layers">'+btn('地理院地図','mapMode=1;render()',mapMode===1?'sel':'')+btn('系統概略図','mapMode=0;render()',!mapMode?'sel':'')+(reading?btn('公式図','mapMode=2;render()',mapMode===2?'sel':''):'')+'</div>'
+ if(mapMode===1)return switcher+realMap()
+ if(mapMode===2&&reading)return switcher+sourcePanel()+card('<p>公式PDFを選択してください。地域図は1ページ目が凡例、2ページ目が系統図です。</p>'+external(mapURL(0)+'#page=1','154kV以上 ／ 関西全域')+external(mapURL(0)+'#page=2','154kV以上 ／ 域外連系')+sheetList.map(([t],i)=>external(mapURL(i+1),prefecture(i+1)+'　'+t)).join(''))
+ return switcher+schematic()
+}
+function schematic(){
  layout()
  if(reading&&district&&!banks.some(b=>b[2]===77&&belongs(b[0],district)))return sourcePanel()+card('この地域の照合対象は22・33kVです。設備別の数値は一覧、配置と線路は公式図で確認できます。')
  return (reading?sourcePanel()+refLayer():areaBar())+'<div class="layers">'+[0,500,275,187,154,77].map(k=>btn(k?(reading&&!mode?'':'<i class="dot" style="background:'+shades[k]+'"></i>')+k:'全電圧','voltage('+k+')',layer===k?'sel':'')).join('')+'</div><div class="atlas"><svg id="network" aria-label="関西電力系統概略図" viewBox="0 0 470 560"></svg><aside>'+btn('＋','scaleAt(1.6)')+btn('−','scaleAt(.625)')+btn('全域','region(\'\')')+'</aside><div id="scale"></div></div><div class="legend" id="caption"></div>'
@@ -412,7 +540,7 @@ function chooseNode(i){
 }
 function mountMap(){
  if(typeof document==='undefined')return
- if(reading&&!tab&&document.getElementById('refHits'))listRefs();let el=document.getElementById('network');pointers.clear();if(!el)return
+ if(reading&&!tab&&document.getElementById('refHits'))listRefs();if(!tab&&mapMode===1){mountEarth();return}if(!tab&&reading&&mapMode===2)return;let el=document.getElementById('network');pointers.clear();if(!el)return
  paint()
  function pt(e){let r=el.getBoundingClientRect();return [(e.clientX-r.left)*470/r.width,(e.clientY-r.top)*560/r.height]}
  let dist=()=>{let [a,b]=pointers.values();return Math.hypot(a[0]-b[0],a[1]-b[1])}
@@ -440,7 +568,7 @@ function lookup(){modal('変電所を検索','<input id="query" placeholder="例
 function results(q){
  let a=s.sites.flatMap((v,i)=>v.n&&label(i).normalize('NFKC').toLowerCase().includes(q.trim().normalize('NFKC').toLowerCase())?[i]:[])
  document.getElementById('hits').innerHTML='<p>'+a.length+'件　先頭50件を表示</p>'+a.slice(0,50).map(i=>btn(row(label(i),areas[s.sites[i].area][0]),'locate('+i+')')).join('')}
-function locate(i){reading=false;district=0;
+function locate(i){mapMode=0;reading=false;district=0;
  sheet.close();tab=0;layer=0;layout();zone=s.sites[i].area;focusId=i;[cx,cy]=coords[i];zoom=12;render();window.scrollTo(0,0)}
 const states=['受付中','工事待ち','接続中','辞退','失効']
 // 発電側の公表値は契約時の注意事項。需要申請の残容量には流用しない。
@@ -464,7 +592,7 @@ if(!tab)h=controls()+'<div class="dashboard"><section>'+title('関西系統図',
 if(tab===1)h=title('接続検討')+'<small>希望月までに回答。契約すると容量を予約します。</small>'+(wait.map(appCard).join('')||card('新しい申請は2か月ごとに届きます。'))+title('契約一覧')+(s.apps.filter(a=>[1,2].includes(a.state)).map(appCard).join('')||card('契約はまだありません。'))
 if(tab===2)h=title('変電所',btn('＋ 新設','build(2)','link'))+areaBar()+s.sites.map((v,i)=>v.n&&(!zone||v.area===zone)?btn(row(label(i)+'・'+v.n+'台',r.peaks[i]+' / '+v.c+' MW')+bar(100*r.peaks[i]/v.c),'site('+i+')','card'):'').join('')+title('送電線',btn('＋ 追加','build(1)','link'))+s.edges.map((e,j)=>zone&&![e.a,e.b].some(i=>s.sites[i].area===zone)?'':btn(row(e.name+' '+e.kv+'kV',e.c+' MW ›')+'<small>'+name(e.a)+' － '+name(e.b)+'　'+e.n+'回線</small>','edge('+j+')','card')).join('')
 if(tab===3)h=title('設備投資')+types.map((t,k)=>btn(row(t,prices[k]+'億円・'+months[k]+'か月 ›'),'build('+k+')','card')).join('')+title('進行中の工事')+(s.jobs.map(j=>card(row(j.title,'残り'+(j.end-s.m)+'か月')+bar(100*(1-(j.end-s.m)/months[j.kind]))+'<small>'+date(j.end)+' 完工予定</small>')).join('')||card('工事はありません。'))+title('完工履歴')+card(s.history.filter(h=>h.endsWith('完工')).join('<hr>')||'完工実績なし')
-if(tab===4)h=title('開発状況')+card('<b>関西全域版 v5</b><p>設備名と電圧を照合・77kVの配置を改訂・初期送電線1,019区間</p><a target="_blank" rel="noopener" href="https://github.com/void-1732/T-D/commits/main/">GitHubで変更履歴を見る ↗</a>')+title('経営状況')+card(row('月間収支見込み',income()+' 億円')+row('接続容量',active().reduce((t,a)=>t+amount(a),0)+' MW')+row('契約遅延',s.apps.filter(a=>a.state===1&&s.m>a.due).length+' 件')+'<hr><small>既存網維持の基準収入＋9億円＋案件収入から、変電所ごとに0.5億円、送電ルートごとに0.25億円、遅延1件ごとに3億円を毎月控除。</small>')+btn('遊び方・出典','help()','wide')+title('運営記録')+card(s.history.slice(0,60).join('<hr>')||'運営開始')+btn('最初からやり直す','resetGame()','wide bad')
+if(tab===4)h=title('開発状況')+card('<b>関西全域版 v6</b><p>設備名と電圧を照合・77kVの配置を改訂・初期送電線1,020区間</p><a target="_blank" rel="noopener" href="https://github.com/void-1732/T-D/commits/main/">GitHubで変更履歴を見る ↗</a>')+title('経営状況')+card(row('月間収支見込み',income()+' 億円')+row('接続容量',active().reduce((t,a)=>t+amount(a),0)+' MW')+row('契約遅延',s.apps.filter(a=>a.state===1&&s.m>a.due).length+' 件')+'<hr><small>既存網維持の基準収入＋9億円＋案件収入から、変電所ごとに0.5億円、送電ルートごとに0.25億円、遅延1件ごとに3億円を毎月控除。</small>')+btn('遊び方・出典','help()','wide')+title('運営記録')+card(s.history.slice(0,60).join('<hr>')||'運営開始')+btn('最初からやり直す','resetGame()','wide bad')
 page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';mountMap()}
 function resetGame(){if(confirm('この端末の進行を消去し、初期状態に戻しますか？')){s=init();reading=false;district=0;go(0)}}
 function review(k){
@@ -473,7 +601,7 @@ modal(a.name,'<p>'+tag(a.w<0?'発電・逆潮流':'需要・接続供給')+'　'
 function sign(k){let a=s.apps[k];a.notice=controlNote(a);a.state=study(s,a).ok?2:1;log(a.name+' 契約成立'+(a.state===2?'・接続開始':'・完工待ち'));sheet.close();render();notify(a.state===2?'契約成立・接続開始':'条件付き契約成立。完工後に自動接続します')}
 function decline(k){if(confirm('この申請を辞退しますか？')){s.apps[k].state=3;log(s.apps[k].name+' 辞退');sheet.close();render()}}
 function site(i){let v=s.sites[i],r=study()
-modal(v.name+'変電所','<p>'+tag(v.kv+' kV')+'　'+areas[v.area][0]+'　'+v.code+'</p>'+refLink(v.code)+btn('地図で確認','locate('+i+')')+'<details><summary>接続する送電線</summary>'+s.edges.map((e,j)=>[e.a,e.b].includes(i)?btn((e.id?e.id+' ':'')+e.name+' · '+e.kv+'kV → '+name(i===e.a?e.b:e.a),'edge('+j+')'):'').join('')+'</details>'+(codes[v.code]?'<div class="info"><b>初期公表値</b>'+codes[v.code][4].map(([w,t,c])=>row(v.kv+' / '+w+' kV',t+'台 · '+c+' MW')).join('')+'</div>':'')+row('変圧器',v.n+' 台')+row('運用容量',v.c+' MW')+row('需要ピーク',r.load[i]+' MW')+row('発電ピーク',r.gen[i]+' MW')+row('残り容量',v.c-r.peaks[i]+' MW')+bar(100*r.peaks[i]/v.c)+'<p><small>工事待ち契約を含むゲーム内試算</small></p>'+routeInfo(i,r)+btn('変圧器を増設','build(0,'+i+')','primary')+btn('送電線を追加','build(1,'+i+')')+btn(i===6?'北摂は外部接続点のため廃止不可':'廃止・負荷移管','build(3,'+i+')','bad',i===6))}
+modal(v.name+'変電所','<p>'+tag(v.kv+' kV')+'　'+areas[v.area][0]+'　'+v.code+'</p>'+refLink(v.code)+geoCard(i)+btn('概略図で確認','locate('+i+')')+'<details><summary>接続する送電線</summary>'+s.edges.map((e,j)=>[e.a,e.b].includes(i)?btn((e.id?e.id+' ':'')+e.name+' · '+e.kv+'kV → '+name(i===e.a?e.b:e.a),'edge('+j+')'):'').join('')+'</details>'+(codes[v.code]?'<div class="info"><b>初期公表値</b>'+codes[v.code][4].map(([w,t,c])=>row(v.kv+' / '+w+' kV',t+'台 · '+c+' MW')).join('')+'</div>':'')+row('変圧器',v.n+' 台')+row('運用容量',v.c+' MW')+row('需要ピーク',r.load[i]+' MW')+row('発電ピーク',r.gen[i]+' MW')+row('残り容量',v.c-r.peaks[i]+' MW')+bar(100*r.peaks[i]/v.c)+'<p><small>工事待ち契約を含むゲーム内試算</small></p>'+routeInfo(i,r)+btn('変圧器を増設','build(0,'+i+')','primary')+btn('送電線を追加','build(1,'+i+')')+btn(i===6?'北摂は外部接続点のため廃止不可':'廃止・負荷移管','build(3,'+i+')','bad',i===6))}
 function edge(j){let e=s.edges[j];modal((e.id?e.id+" ":"")+e.name,refLink(e.id)+'<p>'+label(e.a)+' － '+label(e.b)+'</p>'+row('電圧',e.kv+' kV')+row('回線数',e.n+' 回線')+row('運用容量',e.c+' MW')+(s.sites[e.a].kv===e.kv&&s.sites[e.b].kv===e.kv?btn('この区間に1回線追加','build(1,'+e.a+','+e.b+')','primary'):'<p>上位変電所の二次側に接続する既設線です。</p>'))}
 const types=['変圧器の増設','送電線の追加','変電所の新設','変電所の廃止'],months=[3,5,9,4],prices=[24,38,75,8]
 let draft

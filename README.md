@@ -52,3 +52,9 @@ Node.js で node test.cjs を実行。画面要素と保存先を模擬して、
 [全体図](https://www.kansai-td.co.jp/interchange/takusou/pdf/154kv_more_mapping.pdf) と [上位設備一覧](https://www.kansai-td.co.jp/interchange/takusou/pdf/154kv_more_space.pdf) を参照。30-A・30-Bと77 kVの8件を追加し、28件は同じ地点の対応電圧に割り当てました。方向欄の原文は保持しています。奈2の松井直結は保留。102・133・134も直結には使いません。公表資料モードの開閉所・変換所は一部の記号を表示するもので、系統計算には含みません。
 
 神EF・和AVは33 kVの設備を内部キーで区別。77 kVの803件は地域ごとの概略位置を個別コードで参照し、記号の重なりを減らすため位置をずらします。位置は測量値ではありません。既存セーブには一度だけ追加区間を適用し、廃止済み設備は除外します。
+
+## v6 地理院地図
+
+国土地理院の[標準地図](https://maps.gsi.go.jp/development/ichiran.html)をオンライン表示。Web Mercator で投影しています。geoBase の32地点は Mapcarta 上で公開された OpenStreetMap の代表点です。© OpenStreetMap contributors、[ODbL](https://www.openstreetmap.org/copyright)。各地点の3番目の値は出典IDです。緯度・経度の掲載は設備の測量や公式確認を意味しません。登録地点以外に概略図の位置を代入しません。位置調整は端末内に保存します。
+
+公式図へのリンクを上位2ページと地域31図に区分し、各地域図に表示される上位記号を検索対象に追加。奈2は地域図20の木津側を参照し、BKと京DKを結ぶゲーム上の経路として採用。方向欄の原文と区別し、計1,020区間の初期モデルとしました。現実の分岐や開閉状態までは再現していません。

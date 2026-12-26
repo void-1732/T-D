@@ -13,18 +13,30 @@ next();next();assert.equal(s.apps[0].state,1);next();assert.equal(s.apps[0].stat
 assert.equal(s.sites[2].c,435)
 s=JSON.parse(localStorage.getItem(key));assert.equal(study().load[2],355)
 for(let i=0;i<5;i++)go(i)
-s=init();let prior=risk();plan(1,2,6);for(let i=0;i<5;i++)next();assert.equal(s.edges.length,1020);assert(risk()<prior)
+s=init();let prior=risk();plan(1,2,6);for(let i=0;i<5;i++)next();assert.equal(s.edges.length,1021);assert(risk()<prior)
 plan(2,9,1);for(let i=0;i<9;i++)next();assert.equal(s.sites[9].d,120)
 plan(3,9,1);for(let i=0;i<4;i++)next();assert.equal(s.sites[1].d,255);assert.equal(s.sites[9].n,0)
 assert.equal(s.apps[0].state,4)
 s=init();sign(2);assert.equal(study().gen[3],240)
 for(let i=0;i<120;i++)next()
 assert(Number.isFinite(s.cash));console.log('All scenarios passed')
-s=init();assert.equal(s.sites.filter(v=>v.n).length,915);assert.equal(s.edges.length,1019)
+s=init();assert.equal(s.sites.filter(v=>v.n).length,915);assert.equal(s.edges.length,1020)
 assert.equal(s.sites.filter(v=>v.kv===77&&v.n).length,803)
 let fake={}, documentStub={getElementById(k){return fake[k]??={}}}
 globalThis.document=documentStub
-go(0)
+assert.equal(mapMode,1)
+go(0);assert(page.innerHTML.includes('地理院地図'))
+for(let [code,pt] of Object.entries(geoBase)){
+ assert(codes[code]);assert(pt[0]>33&&pt[0]<37&&pt[1]>134&&pt[1]<138)
+ for(let z of [5,8,14,18]){
+ let a=unproject(...project(pt,z),z);assert(Math.abs(pt[0]-a[0])<1e-9&&Math.abs(pt[1]-a[1])<1e-9)
+ }
+}
+assert.equal(geoPoint('H'),geoPoint('BK'));assert.equal(geoPoint('AA'),undefined)
+assert.equal(geoPoint('神AH')[2],'W1191834021')
+assert(belongs('CN',24));assert(belongs('BK',20))
+reading=true;mapMode=2;go(0);assert(page.innerHTML.includes('less_mapping_31.pdf#page=2'))
+mapMode=0;go(0)
 function shown(){return +fake.caption.textContent.split(' ')[0]}
 assert.equal(shown(),112)
 for(let kv of [500,275,154,77]){voltage(kv);assert.equal(shown(),s.sites.filter(v=>v.n&&v.kv===kv).length)}
@@ -34,7 +46,7 @@ results('上牧');assert(fake.hits.innerHTML.includes('上牧'))
 let low=s.sites.findIndex(v=>v.code==='北A')
 locate(low);assert(fake.network.innerHTML.includes('木代'));site(low);assert(sheet.innerHTML.includes('77 / 22'))
 plan(0,low);let oldCap=s.sites[low].c;next();next();next();assert.equal(s.sites[low].c,oldCap+30)
-let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,1019)
+let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,1020)
 console.log('Map layers, zoom, lookup, migration and 77kV passed')
 
 s=init()
@@ -62,10 +74,10 @@ assert.equal(codes.CN[3],'滋');assert.equal(codes.CB[3],'神')
 assert.equal(positions.BK,positions.H)
 assert.equal(corrected.get('158').join(),'AA,L')
 assert.equal(corrected.get('64').join(),'BE,G')
-let priorSave=copy(s);delete priorSave.revision5
+let priorSave=copy(s);delete priorSave.revision5;delete priorSave.revision6
 priorSave.edges=priorSave.edges.filter(e=>!corrected.has(String(e.id)))
-assert.equal(expand(expand(priorSave)).edges.length,1019)
-assert.equal(new Set(priorSave.edges.map(e=>String(e.id))).size,1019)
+assert.equal(expand(expand(priorSave)).edges.length,1020)
+assert.equal(new Set(priorSave.edges.map(e=>String(e.id))).size,1020)
 
 setReading(true)
 voltage(500);assert(fake.network.innerHTML.includes('data-junction'))
