@@ -50,7 +50,12 @@ assert(belongs('CN',24));assert(belongs('BK',20))
 function shown(){return +fake.caption.textContent.split(' ')[0]}
 assert.equal(shown(),112)
 for(let kv of [500,275,154,77]){voltage(kv);assert.equal(shown(),s.sites.filter(v=>v.n&&v.kv===kv).length)}
-for(let area of Object.keys(areas)){region(area);assert(zoom>=2.45);assert(shown()>0);assert(!fake.network.innerHTML.includes('NaN'))}
+for(let area of Object.keys(areas)){region(area);assert(zoom>=2.45);assert.equal(shown(),s.sites.filter(v=>v.n&&v.area===area).length)
+assert(mapNodes.every(i=>s.sites[i].area===area))
+assert.deepEqual(mapLines,s.edges.flatMap((e,j)=>[e.a,e.b].every(i=>s.sites[i].area===area)?[j]:[]))
+for(let m of fake.network.innerHTML.matchAll(/data-(node|edge|act)="([0-9]+)"/g))assert((m[1]==='edge'?mapLines:mapNodes).includes(+m[2]))
+scaleAt(.1);assert(!fake.network.innerHTML.includes('data-zone='));assert.equal(shown(),mapNodes.length)
+assert(!fake.network.innerHTML.includes('NaN'))}
 region('');scaleAt(3);assert(zoom===3)
 results('上牧');assert(fake.hits.innerHTML.includes('上牧'))
 let low=s.sites.findIndex(v=>v.code==='北A')
@@ -149,5 +154,29 @@ s=init();dispatch=null;loadMode=true;go(0);timeDialog();site(2);edge(0);customRe
 for(let [id,val] of Object.entries({testSite:2,testType:12,testMW:12,testDue:24,testFee:7}))document.getElementById(id).value=String(val)
 submitCase();assert.equal(s.apps.at(-1).w,-12)
 console.log('Unit management, days, migration, joint applications, negotiations and simulator passed')
+}
+{
+s=init();tab=4
+let item=inventory().find(a=>!a.line&&a.i===2&&a.id===1)
+let initialGrade=condition(item.x)
+prevent(2,1,false);prevent(2,1,false)
+assert.equal(s.cash,159);assert(condition(item.x)>initialGrade)
+s.m+=36;assert(condition(item.x)<=initialGrade)
+s=init()
+failAsset(inventory().find(a=>!a.line&&a.i===2&&a.id===1))
+assert.equal(s.fault.loss,103);assert.equal(reserveCapacity(2),142);assert.equal(s.cash,156)
+render();s=expand(JSON.parse(localStorage.getItem(key)));assert.equal(incidentLoss(),103);reliabilityPanel()
+assert(sheet.innerHTML.includes('停電中'))
+for(let j=0;j<3;j++)next()
+assert.equal(s.fault,null);assert.equal(s.reliability.outageMonths,3)
+assert.equal(s.reliability.cost,19);assert.equal(reserveCapacity(2),285)
+assert.equal(s.books.reduce((n,b)=>n+b.repair,0),19)
+s=init();failAsset(inventory().find(a=>a.line&&a.id===0))
+assert(s.edges[0].failed);let before=s.cash;restore(true);restore(true)
+assert.equal(s.cash,before-3);assert(!s.edges[0].failed);assert(!s.fault)
+s=init();s.sites[2].d=5;failAsset(inventory().find(a=>!a.line&&a.i===2))
+assert.equal(incidentLoss(),0)
+next();assert.equal(s.reliability.outageMonths,0)
+console.log('Region isolation, maintenance, outage persistence, compensation, normal and urgent restoration passed')
 }
 `,context)

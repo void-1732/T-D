@@ -268,13 +268,13 @@ function listRefs(){
  document.getElementById('refHits').innerHTML='<small>'+hits.length+'件'+(hits.length>limit?'・先頭'+limit+'件を表示':'')+'</small>'+hits.slice(0,limit).map(refResult).join('')+(hits.length>limit?btn('続きを表示','limit+=60;listRefs()','wide'):'')
 }
 function pickSheet(d){
- district=d;limit=60;queryText='';layer=0;focusId=-1;showType=0
+ zone='';district=d;limit=60;queryText='';layer=0;focusId=-1;showType=0
  let subset=banks.filter(b=>b[2]===77&&belongs(b[0],d)).map(b=>positions[b[0]])
  if(d===10||!d||!subset.length){cx=235;cy=280;zoom=1}
  else{let xx=subset.map(a=>a[0]),yy=subset.map(a=>a[1]),l=Math.min(...xx),r=Math.max(...xx),t=Math.min(...yy),b=Math.max(...yy);cx=(l+r)/2;cy=(t+b)/2;zoom=Math.min(14,420/(r-l+13),488/(b-t+13))}
  render()
 }
-function setReading(v){reading=v;zone='';district=0;mode=0;region('')}
+function setReading(v){reading=v;zone='';district=0;mode=0;focusId=-1;layer=0;cx=235;cy=280;zoom=1;render()}
 function controls(){return '<div class="layers switch">'+btn('運営', 'setReading(false)',reading?'':'sel')+btn('公表値を参照','setReading(true)',reading?'sel':'')+btn('豊岡・但馬','openTajima()',district===10?'sel':'')+'</div>'}
 function refLayer(){
  return '<div class="layers">'+btn('出力制御の可能性','mode=0;render()',!mode?'sel':'')+btn('電圧で色分け','mode=1;render()',mode?'sel':'')+'</div>'+(!mode?'<div class="legend">🔵 有の記載あり　⚪ 記載なし　● 灰色は未確認<br>一覧の区分を表示。複数の変圧器群は「有」を優先。公式図の色とは異なる場合があります。</div>':'')
@@ -288,6 +288,7 @@ function save(){try{localStorage.setItem(key,JSON.stringify(s))}catch{stored=fal
 function notify(msg){toast.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>toast.textContent='',3800)}
 // ゲーム内の仮定。公開資料にない属性は設備番号と初期順で再現する。
 function prepare(g){
+ g.reliability??={failures:0,outageMonths:0,shortage:0,cost:0,seed:1732}
  for(let [i,v] of g.sites.entries()){
   if(v.units)continue
   let source=codes[v.code]?.[4]||[],sub=source.flatMap(([kv,n])=>Array(n).fill(kv))
@@ -402,7 +403,7 @@ function sample(g,h,weekend){
 function operating(){
  let days=[false,true].flatMap(w=>hours.map((_,h)=>sample(s,h,w))),now=days[hour+(holiday?8:0)]
  let peak=s.sites.map((_,i)=>Math.max(...days.map(d=>d.peak[i])))
- let flow=study(s,null,false,-1,now.net).flows
+ let flow=study(s,null,false,s.fault?.line?s.edges.findIndex(e=>e.failed):-1,now.net).flows
  return {now,days,peak,flow,t:climate(s.m)}
 }
 function current(){return dispatch??=operating()}
@@ -417,8 +418,107 @@ function demandPanel(){
 }
 function future(){let g=copy(s);routeCache.set(g,upstream(s));for(let j of g.jobs.slice().sort((a,b)=>a.end-b.end))change(g,j);return g}
 function income(){return 9+(banks.length-9)*.5+(originalGrid.edges.length-8)*.25+active().reduce((t,a)=>t+Math.ceil(amount(a)/65),0)-s.sites.filter(v=>v.n).length*.5-s.edges.length*.25-s.apps.filter(a=>a.state===1&&s.m>a.due).length*3}
+// 非公式の月次モデル。通常の設備容量・予約計算は維持し、一時停止分を別に扱う。
+function condition(x){
+ let left=Math.max(0,(x.careUntil||0)-s.m)
+ return Math.min(100,health(x.upgraded??x.born)+Math.ceil(left/2))
+}
+function inventory(){
+ let items=[]
+ function add(i,id,x,line){
+  let grade=condition(x),v=s.sites[i],wet=climate(s.m).sky==='雨'
+  let weight=(1+(100-grade)**2/300)*(line?(!x.buried&&wet?1.7:1):1.5)*(x.careUntil>s.m?.15:1)
+  items.push({i,id,line,grade,weight,x,title:line?x.name:v.name+' '+id+'号器'})
+ }
+ s.sites.forEach((v,i)=>v.units.forEach(u=>add(i,u.id,u,false)))
+ s.edges.forEach((e,j)=>add(e.a,j,e,true))
+ return items
+}
+function reserveCapacity(i){
+ let f=s.fault,v=s.sites[i]
+ return v.c-(f&&!f.line&&f.i===i?v.units.find(u=>u.id===f.id)?.mw||0:0)
+}
+function incidentLoss(){
+ let f=s.fault
+ if(!f)return 0
+ let r=study(s,null,false)
+ if(!f.line)return Math.max(0,r.load[f.i]-reserveCapacity(f.i))-Math.max(0,r.load[f.i]-s.sites[f.i].c)
+ let j=s.edges.findIndex(e=>e.failed)
+ if(j<0)return 0
+ return Math.max(0,study(s,null,false,j,r.load).missing-study(s,null,false,-1,r.load).missing)
+}
+function serviceCharge(cost){
+ s.cash-=cost;s.repair=(s.repair||0)+cost;s.reliability.cost+=cost
+}
+function failAsset(a){
+ if(!a||s.fault)return
+ let months=a.line?(a.x.buried?4:2):3,cost=months+1
+ a.x.failed=true
+ let f=s.fault={i:a.i,id:a.id,line:a.line,title:a.title,until:s.m+months,start:s.m}
+ s.reliability.failures++;serviceCharge(cost)
+ f.loss=incidentLoss()
+ log('故障　'+f.title+' ／ '+(f.loss?'供給不足 '+f.loss+' MW':'停電なし')+' ／ 修理費 '+cost+'億円')
+}
+function restore(urgent=false){
+ let f=s.fault
+ if(!f||urgent&&available()<3)return
+ if(urgent)serviceCharge(3)
+ let x=f.line?s.edges.find(e=>e.failed):s.sites[f.i].units.find(u=>u.id===f.id)
+ if(x){delete x.failed;x.careUntil=s.m+12}
+ log(f.title+(x?(urgent?' 緊急復旧完了':' 復旧完了'):' 設備廃止により対応終了'))
+ s.fault=null
+ if(urgent){sheet.close();render();notify('緊急復旧が完了しました')}
+}
+function settleFailure(){
+ let f=s.fault
+ if(!f)return
+ let mw=incidentLoss()
+ if(mw){
+  let cost=Math.ceil(mw/25)
+  serviceCharge(cost);s.reliability.outageMonths++;s.reliability.shortage+=mw
+  log('停電影響 '+mw+' MW ／ 補償 '+cost+'億円')
+ }
+ if(f.until<=s.m)restore()
+}
+function reliabilityMonth(repaired){
+ let f=s.fault
+ if(f){
+  if(f.line?!s.edges.some(e=>e.failed):!s.sites[f.i].units.some(u=>u.failed))restore()
+  else f.loss=incidentLoss()
+  return
+ }
+ if(repaired)return
+ let stat=s.reliability
+ function random(){stat.seed=(Math.imul(stat.seed,1664525)+1013904223)>>>0;return stat.seed/4294967296}
+ let list=inventory().filter(a=>!s.jobs.some(j=>j.i===a.i||j.line===a.id&&a.line||a.line&&j.i===a.x.b))
+ let total=list.reduce((t,a)=>t+a.weight,0)
+ if(random()>=Math.min(.33,total/170000))return
+ let point=random()*total
+ failAsset(list.find(a=>(point-=a.weight)<0))
+}
+function prevent(i,id,line){
+ let x=line?s.edges[id]:s.sites[i].units.find(u=>u.id===id)
+ if(!x||x.failed||x.careUntil>s.m||available()<1)return
+ x.careUntil=s.m+36;serviceCharge(1)
+ log((line?x.name:name(i)+' '+id+'号器')+' 予防保全 ／ 1億円')
+ render();reliabilityPanel()
+}
+function maintenanceButton(x,i,id,line){
+ return x.failed?btn('故障対応を確認','reliabilityPanel()','bad'):x.careUntil>s.m?tag(date(x.careUntil)+'まで保全済'):btn('予防保全　1億円','prevent('+i+','+id+','+line+')','',available()<1)
+}
+function reliabilityLink(){
+ let f=s.fault
+ return btn(row(f?tag(f.loss?'停電中':'故障対応中','warn')+' '+f.title:'設備保全・事故対応',f?(f.loss?f.loss+' MW':'供給維持')+' ›':'点検する ›'),'reliabilityPanel()',f?'card task':'card')
+}
+function reliabilityPanel(){
+ let f=s.fault,r=s.reliability
+ let list=inventory().filter(a=>!a.x.failed&&!(a.x.careUntil>s.m)).sort((a,b)=>b.weight-a.weight).slice(0,6)
+ let notice=f?card(tag(f.loss?'停電中':'予備力で供給維持','warn')+' <b>'+f.title+'</b>'+row('停止範囲',f.line?'1回線':'1台')+row('供給不足',f.loss+' MW')+row('通常復旧予定',date(f.until))+row('翌月の補償見込',Math.ceil(f.loss/25)+' 億円')+btn('緊急復旧　追加3億円','restore(true)','primary',available()<3)+btn('概略図で確認','locate('+f.i+')','wide')+'<small>通常修理は手配済みです。緊急復旧すると今月分から補償は発生しません。</small>'):card('現在、故障対応中の設備はありません。')
+ modal('設備保全・事故対応',notice+row('累計故障 ／ 停電月数',r.failures+' 件 ／ '+r.outageMonths+' か月')+row('累計供給不足',r.shortage+' MW・月')+row('保全・復旧・補償の累計',r.cost+' 億円')+btn('単一故障時の不足を点検','safety()','wide')+title('予防保全の候補')+'<p>架空の経年と天候から故障しやすい順に6件表示。予防保全で36か月間、故障しやすさを低減します。</p>'+list.map(a=>card(row(a.title,'健全度 '+a.grade)+btn('詳細',a.line?'edge('+a.id+')':'site('+a.i+')')+maintenanceButton(a.x,a.i,a.id,a.line))).join('')+'<small>ゲーム用の月次試算。故障は同時に1件まで。接続済み需要の不足分を停電とし、25 MWごとに月1億円の補償。通常修理は2〜4か月。長期の接続審査は復旧後の容量で判定します。</small>')
+}
+
 function next(){
-s.m++;dispatch=null
+s.m++;dispatch=null;let repaired=!!s.fault;settleFailure()
 for(let j of s.jobs)fund(j)
 for(let j of s.jobs.filter(j=>j.end<=s.m)){change(s,j);log(j.title+' 完工')}
 s.jobs=s.jobs.filter(j=>j.end>s.m)
@@ -426,8 +526,8 @@ for(let a of s.apps){
 if(!a.state&&a.received!=null&&a.received+6===s.m&&a.profile===3&&climate(s.m).economy<.98){a.state=3;a.answer='景気悪化で事業を中止';log(a.name+' 計画中止')}
 if(!a.state&&a.due<s.m){a.state=4;log(a.name+' 回答期限切れ')}
 if(a.state===1&&!s.jobs.some(j=>j.caseId===s.apps.indexOf(a))&&study(s,a,false).ok)connect(a)}
-let op=income();s.cash+=op
-s.books=[...(s.books||[]),{m:s.m,op,fees:s.fees||0,capex:s.invest||0,balance:s.cash}].slice(-12);s.invest=0;s.fees=0
+reliabilityMonth(repaired);let op=income();s.cash+=op
+s.books=[...(s.books||[]),{m:s.m,op,repair:s.repair||0,fees:s.fees||0,capex:s.invest||0,balance:s.cash}].slice(-12);s.invest=0;s.fees=0;s.repair=0
 if(s.m%2===0)newCase()
 render();notify(s.history.filter(h=>h.startsWith(date(s.m)+'　')).map(h=>h.split('　')[1]).join(' / ')||date(s.m)+' に進みました')}
 const paths=['M5 6L12 17 19 6H5 M8 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M15 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0','M5 3h14v18H5zM9 8h6M9 12h6M9 16h3','M5 21l6-18h2l6 18M3 9h18M2 14h20M7 20l10-6M17 20L7 14','M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M9 15l2 2 4-4','M4 4h16v16H4zM8 9h8M8 13h8M8 17h4']
@@ -466,13 +566,19 @@ function planPositions(){
  return out
 }
 const positions=planPositions()
+let mapNodes=[],mapLines=[],localArea=''
 function layout(){
- coords=[]
- ;(reading?originalGrid:s).sites.forEach((v,i)=>{if(!v.n)return
+ coords=[];mapNodes=[];mapLines=[]
+ let grid=reading?originalGrid:s
+ localArea=district?'':zone
+ ;(reading?originalGrid:s).sites.forEach((v,i)=>{if(!v.n||localArea&&v.area!==localArea)return
+ mapNodes.push(i)
  let p=positions[v.code]
  if(!p){let [x,y]=centers[v.area][0];p=[x+8*(i%4),y+18+4*(i%3)]}
  coords[i]=p
  })
+ grid.edges.forEach((e,j)=>{if(coords[e.a]&&coords[e.b]&&(!district||belongs(String(e.id),district)))mapLines.push(j)})
+ mapNodes.sort((a,b)=>a===focusId?-1:b===focusId?1:grid.sites[b].kv-grid.sites[a].kv)
 }
 function terrain(X,Y){
  let d='<g transform="translate('+X(0)+' '+Y(0)+') scale('+zoom+')" stroke-linejoin="round">'
@@ -549,19 +655,29 @@ function schematic(){
 
  layout()
  if(reading&&district&&!banks.some(b=>b[2]===77&&belongs(b[0],district)))return sourcePanel()+card('この地域の照合対象は22・33kVです。設備別の数値は一覧、配置と線路は公式図で確認できます。')
- return (reading?sourcePanel()+refLayer():areaBar()+'<div class="layers">'+btn('電圧','loadMode=false;render()',!loadMode?'sel':'')+btn('負荷率','loadMode=true;render()',loadMode?'sel':'')+btn((holiday?'休日':'平日')+hours[hour]+'時','timeDialog()')+'</div>'+(loadMode?'<small>青 50%未満 ／ 緑 50%～ ／ 黄 70%～ ／ 橙 85%～ ／ 赤 100%～ ／ 紫 工事中<br>線は仮想受電枠を超えた融通量で計算。数字は電圧フィルター。</small>':''))+'<div class="layers">'+[0,500,275,187,154,77].map(k=>btn(k?(reading&&!mode?'':'<i class="dot" style="background:'+shades[k]+'"></i>')+k:'全電圧','voltage('+k+')',layer===k?'sel':'')).join('')+'</div><div class="atlas"><svg id="network" aria-label="関西電力系統概略図" viewBox="0 0 470 560"></svg><aside>'+btn('＋','scaleAt(1.6)')+btn('−','scaleAt(.625)')+btn('全域','region(\'\')')+'</aside><div id="scale"></div></div><div class="legend" id="caption"></div>'+(reading?'':'<small>🟠 申　審査待ち　　🔵 工　工事・接続待ち</small>')+btn(showRelations?'破線の接続関係を隠す':'破線の接続関係を表示','showRelations=!showRelations;render()','wide')+'<div class="legend">実線は公式図を参考にした模式経路、破線は端点のみの関係・ゲーム新設線。実地の経路とは異なります。</div>'
+ return (reading?sourcePanel()+refLayer():areaBar()+(zone?'<small>'+areas[zone][0]+'　'+mapNodes.length+'設備・域内'+mapLines.length+'区間 ／ 地域をまたぐ線は全域で表示</small>':'')+'<div class="layers">'+btn('電圧','loadMode=false;redrawMap()',!loadMode?'sel':'')+btn('負荷率','loadMode=true;redrawMap()',loadMode?'sel':'')+btn((holiday?'休日':'平日')+hours[hour]+'時','timeDialog()')+'</div>'+(loadMode?'<small>青 50%未満 ／ 緑 50%～ ／ 黄 70%～ ／ 橙 85%～ ／ 赤 100%～ ／ 紫 工事中<br>線は仮想受電枠を超えた融通量で計算。数字は電圧フィルター。</small>':''))+'<div class="layers">'+[0,500,275,187,154,77].map(k=>btn(k?(reading&&!mode?'':'<i class="dot" style="background:'+shades[k]+'"></i>')+k:'全電圧','voltage('+k+')',layer===k?'sel':'')).join('')+'</div><div class="atlas"><svg id="network" aria-label="関西電力系統概略図" viewBox="0 0 470 560"></svg><aside>'+btn('＋','scaleAt(1.6)')+btn('−','scaleAt(.625)')+btn('全域','region(\'\')')+'</aside><div id="scale"></div></div><div class="legend" id="caption"></div>'+(reading?'':'<small>🟠 申　審査待ち　　🔵 工　工事・接続待ち　🔴 故　故障</small>')+btn(showRelations?'破線の接続関係を隠す':'破線の接続関係を表示','showRelations=!showRelations;redrawMap()','wide')+'<div class="legend">実線は公式図を参考にした模式経路、破線は端点のみの関係・ゲーム新設線。実地の経路とは異なります。</div>'
 }
-function voltage(k){layer=k;focusId=-1;render()}
+function redrawMap(){
+ let pane=typeof document!=='undefined'&&document.getElementById('mapPane')
+ if(reading||!pane||tab)return render()
+ pane.innerHTML=map();mountMap()
+}
+function voltage(k){layer=k;focusId=-1;redrawMap()}
 function region(k){zone=k;focusId=-1;layer=0
  if(!k){district=0;zoom=1;cx=235;cy=280;layer=0}
  else {let group=banks.filter(b=>b[3]===k).map(b=>positions[b[0]]),xs=group.map(a=>a[0]),ys=group.map(a=>a[1])
  let x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y
  zoom=Math.min(12,Math.max(2.5,Math.min(428/(w+8),510/(h+8))));cx=x+w/2;cy=y+h/2}
- render()}
+ redrawMap()}
+let paintFrame=0
+function schedulePaint(){
+ if(typeof requestAnimationFrame==='undefined')return paint()
+ if(!paintFrame)paintFrame=requestAnimationFrame(()=>{paintFrame=0;if(!tab)paint()})
+}
 function scaleAt(f,x=235,y=280){
  let z=Math.min(32,Math.max(1,zoom*f))
  cx+=(x-235)*(1/zoom-1/z);cy+=(y-280)*(1/zoom-1/z);zoom=z
- paint()
+ schedulePaint()
 }
 // 全体図で同一の記号につながる線だけを束ねる。開閉所の名前や運用状態は推測しない。
 // 公式図の折れ・分岐を模式図の座標に置き換える。未照合ルートは別の線種。
@@ -609,24 +725,26 @@ function paint(){
  cx=Math.max(235/zoom,Math.min(470-235/zoom,cx));cy=Math.max(280/zoom,Math.min(560-280/zoom,cy))
  let X=x=>235+(x-cx)*zoom,Y=y=>280+(y-cy)*zoom
  if(reading&&district===10)return drawTajima(svg,X,Y)
- let detail=zoom>=2.5||layer===77||district>0
+ let detail=!!localArea||zoom>=2.5||layer===77||district>0
  let h='<defs><pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#bdd4db"/></pattern></defs><rect width="470" height="560" fill="url(#dots)"/>'
  h+=terrain(X,Y)
- if(zoom<2.5&&!district)for(let [k,x,y] of [['姫',80,171],['神',167,233],['京',250,137],['滋',416,175],['若',293,63],['北',257,202],['南',252,361],['和',250,439],['奈',365,312]]){
+ if(zoom<2.5&&!district&&!localArea)for(let [k,x,y] of [['姫',80,171],['神',167,233],['京',250,137],['滋',416,175],['若',293,63],['北',257,202],['南',252,361],['和',250,439],['奈',365,312]]){
  let t=areas[k][0],w=t.length*13+14
  h+='<g data-zone="'+k+'" transform="translate('+X(x)+' '+Y(y)+')"><rect x="'+(-w/2)+'" y="-12" width="'+w+'" height="22" rx="8" fill="#ffffff" opacity=".94"/><text text-anchor="middle" y="4" font-size="13" font-weight="650" fill="#335c63">'+t+'</text></g>'}
  let ops=!reading&&loadMode?current():null
  let visible=v=>layer?layer===v:detail||v!==77
- if(reading&&!district)h+=junctionLayer(X,Y,byStatus,visible)
- if(reading&&visible(77)&&(!district||district===7)){
+ if(reading&&!district&&!localArea)h+=junctionLayer(X,Y,byStatus,visible)
+ if(reading&&!localArea&&visible(77)&&(!district||district===7)){
   // 実際の変圧器への割り当てとは独立した、地域図の地点間接続
   for(let [k,a,b,via] of [['京33',positions.AS,positions.姫J,[[191,102],[171,98],[156,115],[151,114.8]]],['姫14',[151,114.8],positions.姫K,[]],['姫10',positions.姫J,positions.姫F1,[[123,108],[113,94]]],['姫12',positions.姫J,positions.姫F1,[[131,99]]]]){
    if(district&&!belongs(k,district))continue
    h+='<path data-ref="'+k+'" d="'+svgPath([X(a[0]),Y(a[1])],via,[X(b[0]),Y(b[1])],X,Y)+'" fill="none" stroke-linejoin="round" stroke="'+(byStatus?(signal(k)==='#ffffff'?'#24363d':signal(k)):shades[77])+'" stroke-width="2.4"/>'
   }
  }
- let boundary=new Set();let points=coords.map(([x,y])=>[X(x),Y(y)]),count=0
- grid.edges.forEach((e,j)=>{
+ let boundary=new Set();let points=[],count=0
+ for(let i of mapNodes)points[i]=[X(coords[i][0]),Y(coords[i][1])]
+ mapLines.forEach(j=>{
+ let e=grid.edges[j]
  if(reading&&e.id==="京33")return
  if(!visible(e.kv)||district&&!belongs(String(e.id),district))return;if(district){if(grid.sites[e.a].kv>77)boundary.add(e.a);if(grid.sites[e.b].kv>77)boundary.add(e.b)}if(layer){if(!visible(grid.sites[e.a].kv))boundary.add(e.a);if(!visible(grid.sites[e.b].kv))boundary.add(e.b)}
  let [x,y]=points[e.a],[a,b]=points[e.b]
@@ -634,13 +752,13 @@ function paint(){
  if(!via&&!showRelations&&e.id)return
  if(!via?.length&&(Math.max(x,a)<0||Math.min(x,a)>470||Math.max(y,b)<0||Math.min(y,b)>560))return
  let d=svgPath([x,y],via||[],[a,b],X,Y)
- h+='<path data-edge="'+j+'" d="'+d+'" fill="none" stroke-linejoin="round" '+(via?'':'stroke-dasharray="4 4" ')+'stroke="'+(byStatus?(signal(e.id)==='#ffffff'?'#24363d':signal(e.id)):ops?(s.jobs.some(t=>t.line===j||t.kind===1&&[e.a,e.b].includes(t.i)&&[e.a,e.b].includes(t.b))?'#8347ad':ratioColor(Math.abs(ops.flow[j]||0)/e.c)):shades[e.kv])+'" opacity="'+(e.kv===77?.34:.65)+'" stroke-width="'+(e.kv===77?1.4:2.6)+'"/>'})
+ h+='<path data-edge="'+j+'" d="'+d+'" fill="none" stroke-linejoin="round" '+(via?'':'stroke-dasharray="4 4" ')+'stroke="'+(!reading&&e.failed?'#cc183e':byStatus?(signal(e.id)==='#ffffff'?'#24363d':signal(e.id)):ops?(s.jobs.some(t=>t.line===j||t.kind===1&&[e.a,e.b].includes(t.i)&&[e.a,e.b].includes(t.b))?'#8347ad':ratioColor(Math.abs(ops.flow[j]||0)/e.c)):shades[e.kv])+'" opacity="'+(e.kv===77?.34:.65)+'" stroke-width="'+(e.kv===77?1.4:2.6)+'"/>'})
  for(let i of boundary){let [x,y]=points[i];h+='<rect data-node="'+i+'" x="'+(x-4)+'" y="'+(y-4)+'" width="8" height="8" fill="#637785"/>'}let labels=[],boxes=[]
  if(!reading&&focusId>=0&&points[focusId]){
  let {parent,paths}=upstream(s)
- for(let j=focusId;parent[j]>=0;j=parent[j])h+='<path d="M'+paths[j].map(n=>points[n].join(' ')).join(' L')+'" fill="none" stroke="#352271" stroke-dasharray="6 5" stroke-width="3" pointer-events="none"/>'
+ for(let j=focusId;parent[j]>=0&&paths[j].every(n=>points[n]);j=parent[j])h+='<path d="M'+paths[j].map(n=>points[n].join(' ')).join(' L')+'" fill="none" stroke="#352271" stroke-dasharray="6 5" stroke-width="3" pointer-events="none"/>'
  }
- let order=Object.keys(points).map(Number).sort((a,b)=>a===focusId?-1:b===focusId?1:grid.sites[b].kv-grid.sites[a].kv)
+ let order=mapNodes
  let marked=new Set();for(let i of order){
  let v=grid.sites[i],[x,y]=points[i]
  if((district&&!belongs(v.code,district)&&!boundary.has(i))||!visible(v.kv)||x<0||x>470||y<0||y>560)continue
@@ -648,17 +766,18 @@ function paint(){
  if(marked.has(siteKey(v.code)))continue
  marked.add(siteKey(v.code))
  let r=v.kv===77?zoom>4?6:4:v.kv===500?8:6
- h+='<g data-node="'+i+'"><circle cx="'+x+'" cy="'+y+'" r="'+(r+4)+'" fill="transparent"/><circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+(byStatus?signal(v.code):ops?(inWorks(i)?'#8347ad':ratioColor(ops.now.peak[i]/v.c)):shades[v.kv])+'" stroke="'+(byStatus?'#233946':'white')+'" stroke-width="2"/>'+(i===focusId?'<circle cx="'+x+'" cy="'+y+'" r="13" stroke="#102e39" fill="none" stroke-width="2"/>':'')+'</g>'
- if(!district&&v.kv===77&&zoom<2.5&&i!==focusId||!detail&&!layer&&v.kv<500&&zoom<1.5)continue
+ h+='<g data-node="'+i+'"><circle cx="'+x+'" cy="'+y+'" r="'+(r+4)+'" fill="transparent"/><circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+(byStatus?signal(v.code):ops?(inWorks(i)?'#8347ad':ratioColor(ops.now.peak[i]/Math.max(1,reserveCapacity(i)))):shades[v.kv])+'" stroke="'+(byStatus?'#233946':'white')+'" stroke-width="2"/>'+(i===focusId?'<circle cx="'+x+'" cy="'+y+'" r="13" stroke="#102e39" fill="none" stroke-width="2"/>':'')+'</g>'
+ if(!localArea&&!district&&v.kv===77&&zoom<2.5&&i!==focusId||!detail&&!layer&&v.kv<500&&zoom<1.5)continue
  let mapLabel=(v.code==='AE'?'域外・':'')+stationTitle(v)+(district?' '+(toyooka(v.code)?'姫F':v.code):'');let w=mapLabel.length*13+8,l=Math.min(465-w,Math.max(4,x-w/2)),t=y+8
  if(i!==focusId&&boxes.some(([a,b,c])=>l<a+c&&l+w>a&&Math.abs(t-b)<17))continue
  boxes.push([l,t,w]);labels.push('<text data-node="'+i+'" x="'+(l+w/2)+'" y="'+(t+12)+'" text-anchor="middle" fill="#143946" font-size="13" font-weight="650" stroke="white" stroke-width="3" paint-order="stroke">'+mapLabel+'</text>')
  }
  svg.innerHTML=h+labels.reverse().join('')+(reading?'':badgeLayer(points,visible))
  document.getElementById('scale').textContent=zoom.toFixed(1)+'×'
- document.getElementById('caption').textContent=count+' 設備 ／ '+marked.size+'地点　'+(!detail&&!layer?'2.5倍で77kVを表示':'タップで詳細')+(layer?'　■ 上位側':'')+(focusId>=0?'　破線は上位経路':'')+'　·　概略図 / kV'+(reading&&!district&&(!layer||layer===500||layer===275)?'　⊗ 開閉所・変換所（参照用）':'')+''+(district?'　22・33kVは下の一覧と公式図で確認':'')
+ document.getElementById('caption').textContent=count+' 設備 ／ '+marked.size+'地点　'+(localArea?'　'+areas[localArea][0]+'内のみ　':'')+(!detail&&!layer?'2.5倍で77kVを表示':'タップで詳細')+(layer?'　■ 上位側':'')+(focusId>=0?'　破線は上位経路':'')+'　·　概略図 / kV'+(reading&&!district&&(!layer||layer===500||layer===275)?'　⊗ 開閉所・変換所（参照用）':'')+''+(district?'　22・33kVは下の一覧と公式図で確認':'')
 }
 function activity(i){
+ if(s.fault?.i===i)return reliabilityPanel()
  let root=siteKey(s.sites[i].code)
  let here=j=>j!=null&&root===siteKey(s.sites[j].code)
  let cases=s.apps.flatMap((a,k)=>a.state<2&&here(a.i)?[k]:[])
@@ -673,32 +792,34 @@ function badgeLayer(points,visible){
   let root=siteKey(s.sites[i].code)
   if((bySite.get(root)?.priority||0)<priority)bySite.set(root,{i,priority})
  }
+ if(s.fault)add(s.fault.i,3)
  for(let a of s.apps)if(a.state<2)add(a.i,a.state===1?2:1)
  for(let j of s.jobs){add(j.i,2);if(j.b!=null)add(j.b,2)}
  for(let {i,priority} of bySite.values()){
   let [x,y]=points[i];if(x<0||x>470||y<0||y>560)continue
-  let c=priority===1?'#ab4706':'#2858bd'
-  result+='<g data-act="'+i+'"><circle cx="'+x+'" cy="'+y+'" r="10" stroke="'+c+'" stroke-width="2" fill="transparent"/><circle cx="'+(x+8)+'" cy="'+(y-8)+'" r="8" fill="'+c+'" stroke="#fff"/><text x="'+(x+8)+'" y="'+(y-4)+'" fill="white" font-size="11" text-anchor="middle" font-weight="700">'+(priority===1?'申':'工')+'</text></g>'
+  let c=priority===3?'#c12440':priority===1?'#ab4706':'#2858bd'
+  result+='<g data-act="'+i+'"><circle cx="'+x+'" cy="'+y+'" r="10" stroke="'+c+'" stroke-width="2" fill="transparent"/><circle cx="'+(x+8)+'" cy="'+(y-8)+'" r="8" fill="'+c+'" stroke="#fff"/><text x="'+(x+8)+'" y="'+(y-4)+'" fill="white" font-size="11" text-anchor="middle" font-weight="700">'+(priority===3?'故':priority===1?'申':'工')+'</text></g>'
  }
  return result
 }
 function unitPanel(i){
  let v=s.sites[i],o=current(),jobs=s.jobs.filter(j=>j.i===i)
  let queued=jobs.filter(j=>j.kind===0).reduce((t,j)=>t+(j.n||1)*unitSize(v),0)
- let base=study(s,null,false),reserve=study(),rates=o.now.peak[i]/v.c
+ let base=study(s,null,false),reserve=study(),rates=o.now.peak[i]/Math.max(1,reserveCapacity(i))
  return '<div class="info"><b>代表日　'+(holiday?'休日':'平日')+' '+hours[hour]+'時</b>'+row('需要 ／ 発電',Math.round(o.now.demand[i])+' / '+Math.round(o.now.power[i])+' MW')+row('差引 ／ 代表日最大',o.now.net[i]+' / '+o.peak[i]+' MW')+row('設備の起点',date(Math.min(...v.units.map(u=>u.born))))+row('工事待ちの予約分',(reserve.load[i]-base.load[i])+' MW 需要 ／ '+(reserve.gen[i]-base.gen[i])+' MW 発電')+row('増設予定 ／ 空き区画',queued+' MW ／ '+Math.max(0,v.slots-v.n-queued/unitSize(v)))+row('年間維持費の目安',annual(v)+' 万円')+'<small>代表日2日間でのピーク。上位負荷を含みます。</small></div>'+
  title('変圧器別の管理')+'<small>定格は力率0.95換算の仮値。三次電圧は資料から確定できないため未設定。年齢・健全度・区画・維持費は架空の設定です。</small>'+
  v.units.map(u=>{let busy=jobs.some(j=>j.unit===u.id)
- return card(row(u.id+'号器　'+v.kv+' / '+u.low+' kV',Math.ceil(u.mw/.95)+' MVA')+row('運転開始',date(u.born)+' ／ '+age(u.born)+'年')+row('負荷 ／ 上限',Math.round(rates*u.mw*10)/10+' / '+u.mw+' MW')+bar(100*rates)+row('健全度',health(u.born)+' / 100')+(busy?tag('工事中'):btn('更新を計画','specific(4,'+i+','+u.id+')')+btn('この号器を廃止','specific(5,'+i+','+u.id+')','bad',v.n<=1))) }).join('')
+ return card(row(u.id+'号器　'+v.kv+' / '+u.low+' kV',Math.ceil(u.mw/.95)+' MVA')+row('運転開始',date(u.born)+' ／ '+age(u.born)+'年')+row('負荷 ／ 上限',(u.failed?0:Math.round(rates*u.mw*10)/10)+' / '+u.mw+' MW')+bar(u.failed?0:100*rates)+row('健全度',condition(u)+' / 100')+maintenanceButton(u,i,u.id,false)+(busy?tag('工事中'):btn('更新を計画','specific(4,'+i+','+u.id+')')+btn('この号器を廃止','specific(5,'+i+','+u.id+')','bad',v.n<=1))) }).join('')
 }
 function annual(v){return v.units.reduce((t,u)=>t+Math.ceil(40+u.mw*1.4+age(u.born)*2),0)}
 function linePanel(j){
  let e=s.edges[j],flow=current().flow[j]||0
- return '<div class="info">'+row('方式 ／ 距離', (e.buried?'地中線':'架空線')+' ／ '+e.km+' km')+row('運転開始',date(e.born))+(e.upgraded!=null?row('増容量実施',date(e.upgraded)):'')+row('健全度',health(e.upgraded??e.born)+' / 100')+row('代表時刻の融通量',flow+' MW ／ '+Math.round(Math.abs(flow)*100/e.c)+' %')+bar(Math.abs(flow)*100/e.c)+'<p>＋は表示順、−は逆向き。仮想受電枠を超える分の融通試算です。実潮流ではありません。方式・距離・開始年月はゲーム設定です。</p></div>'+btn('既設線を増容量','specific(6,'+e.a+','+j+')','primary')
+ return '<div class="info">'+row('方式 ／ 距離', (e.buried?'地中線':'架空線')+' ／ '+e.km+' km')+row('運転開始',date(e.born))+(e.upgraded!=null?row('増容量実施',date(e.upgraded)):'')+row('健全度',condition(e)+' / 100')+maintenanceButton(e,e.a,j,true)+row('代表時刻の融通量',flow+' MW ／ '+Math.round(Math.abs(flow)*100/e.c)+' %')+bar(Math.abs(flow)*100/e.c)+'<p>＋は表示順、−は逆向き。仮想受電枠を超える分の融通試算です。実潮流ではありません。方式・距離・開始年月はゲーム設定です。</p></div>'+btn('既設線を増容量','specific(6,'+e.a+','+j+')','primary')
 }
 function specific(kind,i,id){
  let v=s.sites[i],e=kind===6?s.edges[id]:null,u=v.units.find(t=>t.id===id)
  if(!e&&!u)return
+ if((e||u).failed)return reliabilityPanel()
  let j={kind,i,cost:priceOf(kind,v),begin:s.m,end:s.m+duration(kind,v),title:(e?e.name:name(i)+' '+id+'号器')+' '+types[kind]}
  if(e){j.line=id;j.b=e.b;j.delta=Math.max(1,Math.ceil(e.c*.25))}
  else{j.unit=id;j.mw=Math.max(u.mw,unitSize(v))}
@@ -739,7 +860,7 @@ function mountMap(){
  if(Math.hypot(startPt[0]-p[0],startPt[1]-p[1])>5)dragged=true
  if(!dragged)return
  if(d){let [u,v]=pointers.values();scaleAt(dist()/d,(u[0]+v[0])/2,(u[1]+v[1])/2)}
- else {cx-=(p[0]-a[0])/zoom;cy-=(p[1]-a[1])/zoom;paint()}}
+ else {cx-=(p[0]-a[0])/zoom;cy-=(p[1]-a[1])/zoom;schedulePaint()}}
  el.onpointercancel=e=>{pointers.delete(e.pointerId);dragged=true}
  el.onpointerup=e=>{
  pointers.delete(e.pointerId);if(dragged||pointers.size)return
@@ -760,7 +881,7 @@ function results(q){
  a=uniqueStations(a,s.sites)
  document.getElementById('hits').innerHTML='<p>'+a.length+'件　先頭50件を表示</p>'+a.slice(0,50).map(i=>btn(row(stationLabel(s.sites[i]),areas[s.sites[i].area][0]),'locate('+i+')')).join('')}
 function locate(i){reading=false;district=0;
- sheet.close();tab=0;layer=0;layout();zone=s.sites[i].area;focusId=i;[cx,cy]=coords[i];zoom=12;render();window.scrollTo(0,0)}
+ sheet.close();tab=0;layer=0;zone=s.sites[i].area;layout();focusId=i;[cx,cy]=coords[i];zoom=12;render();window.scrollTo(0,0)}
 const states=['受付中','工事待ち','接続中','辞退','失効','変更済','解約済','共同化']
 // 発電側の公表値は契約時の注意事項。需要申請の残容量には流用しない。
 function controlNote(a){
@@ -787,12 +908,12 @@ topbar.innerHTML='<div class="row"><div class="brand"><span style="color:#73ebbf
 if(reading&&!tab)topbar.innerHTML='<div class="row"><div class="brand">'+icon(2)+' 系統計画室</div><small>関西全域 ／ 公表資料</small></div>'
 tabs.innerHTML=['系統図','申請','設備','工事','経営'].map((t,i)=>btn(icon(i)+t,'go('+i+')',i===tab?'active':'')).join('')
 let h=''
-if(!tab)h=controls()+'<div class="dashboard"><section>'+(!reading?todo(wait):'')+title('関西系統概略図',btn('遊び方・出典','help()','link'))+map()+'</section><section>'+ (reading?directory():title('ゲーム内の運用状況')+demandPanel()+btn(row(tag('ゲーム試算',riskMW?'warn':'')+'　単一故障時の最大不足',riskMW+' MW ›'),'safety()','card')+title('接続申請',btn('すべて見る ›','queueView=0;go(1)','link'))+(wait.slice(1,5).map(appCard).join('')||card(wait.length?'上の案件を選んで審査してください。':'未回答の申請はありません。')))+'</section></div>'
+if(!tab)h=controls()+'<div class="dashboard"><section>'+(!reading?(s.fault?reliabilityLink():'')+todo(wait):'')+title('関西系統概略図',btn('遊び方・出典','help()','link'))+'<div id="mapPane">'+map()+'</div></section><section>'+ (reading?directory():title('ゲーム内の運用状況')+demandPanel()+(s.fault?'':reliabilityLink())+btn(row(tag('ゲーム試算',riskMW?'warn':'')+'　単一故障時の最大不足',riskMW+' MW ›'),'safety()','card')+title('接続申請',btn('すべて見る ›','queueView=0;go(1)','link'))+(wait.slice(1,5).map(appCard).join('')||card(wait.length?'上の案件を選んで審査してください。':'未回答の申請はありません。')))+'</section></div>'
 if(tab===1)h=applications()
 if(tab===2)h=assets()
 if(tab===3)h=workBoard()
 if(tab===4)h=accounts()
-page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v9 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
+page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v10 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
 function resetGame(){if(confirm('この端末の進行を消去し、初期状態に戻しますか？')){s=init();hour=4;holiday=false;loadMode=false;reading=false;district=0;queueView=0;assetType=0;assetText=zone='';layer=0;zoom=1;cx=235;cy=280;focusId=-1;go(0)}}
 // 申請と、既存の予約・工事を同じ時系列で評価する。
 function newCase(){
@@ -954,7 +1075,7 @@ function todo(wait){
  return t
 }
 function assets(){
- return title('設備台帳',btn(assetType?'＋ 送電線追加':'＋ 変電所新設',assetType?'build(1)':'build(2)','link'))+'<div class="layers">'+['変電所','送電線'].map((n,i)=>btn(n,'assetType='+i+';assetLimit=40;render()',assetType===i?'sel':'')).join('')+'</div><select aria-label="設備エリア" onchange="zone=this.value;assetLimit=40;assetList()">'+areaOptions()+'</select><input id="assetQ" placeholder="設備名・番号・電圧・接続先" oninput="assetText=this.value;assetLimit=40;assetList()"><div id="assetHits"></div>'
+ return reliabilityLink()+title('設備台帳',btn(assetType?'＋ 送電線追加':'＋ 変電所新設',assetType?'build(1)':'build(2)','link'))+'<div class="layers">'+['変電所','送電線'].map((n,i)=>btn(n,'assetType='+i+';assetLimit=40;render()',assetType===i?'sel':'')).join('')+'</div><select aria-label="設備エリア" onchange="zone=this.value;assetLimit=40;assetList()">'+areaOptions()+'</select><input id="assetQ" placeholder="設備名・番号・電圧・接続先" oninput="assetText=this.value;assetLimit=40;assetList()"><div id="assetHits"></div>'
 }
 function assetList(){
  let norm=x=>x.normalize('NFKC').toUpperCase().replace(/変電所|\s/g,''),q=norm(assetText)
@@ -965,12 +1086,12 @@ function assetList(){
 }
 function accounts(){
  let records=s.books||[],last=records.at(-1)
- return title('月次決算',btn('安定供給点検','safety()','link'))+card(row('現在の事業資金',s.cash+' 億円')+row('確保済み工費',unpaid()+' 億円')+row('当月の負担金収入',(s.fees||0)+' 億円')+row('当月の工事支払額',(s.invest||0)+' 億円')+row('月間営業収支見込み',income()+' 億円')+row('接続済み容量',active().reduce((t,a)=>t+amount(a),0)+' MW')+row('接続遅延',s.apps.filter(a=>a.state===1&&s.m>a.due).length+' 件'))+title('資金推移')+(last?card('<small>月初精算後の残高 ／ 直近12か月・億円</small>'+records.slice().reverse().map(b=>'<div class="book">'+row(date(b.m),b.balance+' 億円')+'<small>営業 '+b.op+'　負担金 '+(b.fees||0)+'　投資 '+b.capex+'　差引 '+(b.op+(b.fees||0)-b.capex)+'</small></div>').join('')):card('翌月に進むと最初の決算が表示されます。'))+title('運営記録')+card(s.history.slice(0,60).join('<hr>')||'運営開始')+btn('遊び方・出典','help()','wide')+btn('最初からやり直す','resetGame()','wide bad')
+ return reliabilityLink()+title('月次決算',btn('安定供給点検','safety()','link'))+card(row('現在の事業資金',s.cash+' 億円')+row('当月の保全・復旧・補償',(s.repair||0)+' 億円')+row('確保済み工費',unpaid()+' 億円')+row('当月の負担金収入',(s.fees||0)+' 億円')+row('当月の工事支払額',(s.invest||0)+' 億円')+row('月間営業収支見込み',income()+' 億円')+row('接続済み容量',active().reduce((t,a)=>t+amount(a),0)+' MW')+row('接続遅延',s.apps.filter(a=>a.state===1&&s.m>a.due).length+' 件'))+title('資金推移')+(last?card('<small>月初精算後の残高 ／ 直近12か月・億円</small>'+records.slice().reverse().map(b=>'<div class="book">'+row(date(b.m),b.balance+' 億円')+'<small>営業 '+b.op+'　負担金 '+(b.fees||0)+'　投資 '+b.capex+'　保全等 '+(b.repair||0)+'　差引 '+(b.op+(b.fees||0)-b.capex-(b.repair||0))+'</small></div>').join('')):card('翌月に進むと最初の決算が表示されます。'))+title('運営記録')+card(s.history.slice(0,60).join('<hr>')||'運営開始')+btn('遊び方・出典','help()','wide')+btn('最初からやり直す','resetGame()','wide bad')
 }
 function decline(k){if(confirm('この申請を辞退しますか？')){s.apps[k].state=3;log(s.apps[k].name+' 辞退');sheet.close();render()}}
 function site(i){let v=s.sites[i],r=study()
-modal(stationTitle(v)+'変電所',(toyooka(v.code)?'<p>'+v.name.slice(3,-1)+'側</p>'+btn('豊岡周辺の分岐図','openTajima()','wide'):'')+'<p>'+tag(v.kv+' kV')+'　'+areas[v.area][0]+'　'+v.code+'</p>'+refLink(v.code)+btn('概略図で確認','locate('+i+')')+btn('この地点で模擬申請','customRequest('+i+')')+unitPanel(i)+'<details><summary>接続する送電線</summary>'+s.edges.map((e,j)=>[e.a,e.b].includes(i)?btn((e.id?e.id+' ':'')+e.name+' · '+e.kv+'kV → '+name(i===e.a?e.b:e.a),'edge('+j+')'):'').join('')+'</details>'+(codes[v.code]?'<div class="info"><b>初期公表値</b>'+codes[v.code][4].map(([w,t,c])=>row(v.kv+' / '+w+' kV',t+'台 · '+c+' MW')).join('')+'</div>':'')+row('変圧器',v.n+' 台')+row('運用容量',v.c+' MW')+row('需要ピーク',r.load[i]+' MW')+row('発電ピーク',r.gen[i]+' MW')+row('残り容量',v.c-r.peaks[i]+' MW')+bar(100*r.peaks[i]/v.c)+'<p><small>工事待ち契約を含むゲーム内試算</small></p>'+routeInfo(i,r)+btn('変圧器を増設','build(0,'+i+')','primary')+btn('送電線を追加','build(1,'+i+')')+btn(i===6?'北摂は外部接続点のため廃止不可':'廃止・負荷移管','build(3,'+i+')','bad',i===6))}
-function edge(j){let e=s.edges[j];modal((e.id?e.id+" ":"")+e.name,refLink(e.id)+linePanel(j)+'<p>'+label(e.a)+' － '+label(e.b)+'</p>'+row('電圧',e.kv+' kV')+row('回線数',e.n+' 回線')+row('運用容量',e.c+' MW')+(s.sites[e.a].kv===e.kv&&s.sites[e.b].kv===e.kv?btn('この区間に1回線追加','build(1,'+e.a+','+e.b+')','primary'):'<p>上位変電所の二次側に接続する既設線です。</p>'))}
+modal(stationTitle(v)+'変電所',(toyooka(v.code)?'<p>'+v.name.slice(3,-1)+'側</p>'+btn('豊岡周辺の分岐図','openTajima()','wide'):'')+'<p>'+tag(v.kv+' kV')+'　'+areas[v.area][0]+'　'+v.code+'</p>'+refLink(v.code)+btn('概略図で確認','locate('+i+')')+btn('この地点で模擬申請','customRequest('+i+')')+unitPanel(i)+'<details><summary>接続する送電線</summary>'+s.edges.map((e,j)=>[e.a,e.b].includes(i)?btn((e.id?e.id+' ':'')+e.name+' · '+e.kv+'kV → '+name(i===e.a?e.b:e.a),'edge('+j+')'):'').join('')+'</details>'+(codes[v.code]?'<div class="info"><b>初期公表値</b>'+codes[v.code][4].map(([w,t,c])=>row(v.kv+' / '+w+' kV',t+'台 · '+c+' MW')).join('')+'</div>':'')+row('変圧器',v.n+' 台')+row('運用容量',v.c+' MW')+row('現在使用可能',reserveCapacity(i)+' MW')+row('需要ピーク',r.load[i]+' MW')+row('発電ピーク',r.gen[i]+' MW')+row('残り容量',v.c-r.peaks[i]+' MW')+bar(100*r.peaks[i]/v.c)+'<p><small>工事待ち契約を含むゲーム内試算</small></p>'+routeInfo(i,r)+btn('変圧器を増設','build(0,'+i+')','primary')+btn('送電線を追加','build(1,'+i+')')+btn(i===6?'北摂は外部接続点のため廃止不可':'廃止・負荷移管','build(3,'+i+')','bad',i===6))}
+function edge(j){let e=s.edges[j];modal((e.id?e.id+" ":"")+e.name,refLink(e.id)+linePanel(j)+'<p>'+label(e.a)+' － '+label(e.b)+'</p>'+row('電圧',e.kv+' kV')+row('回線数',e.n+' 回線')+row('運用容量',e.c+' MW')+row('現在使用可能',(e.failed?Math.floor(e.c*(e.n-1)/e.n):e.c)+' MW')+(s.sites[e.a].kv===e.kv&&s.sites[e.b].kv===e.kv?btn('この区間に1回線追加','build(1,'+e.a+','+e.b+')','primary'):'<p>上位変電所の二次側に接続する既設線です。</p>'))}
 const types=['変圧器の増設','送電線の追加','変電所の新設','変電所の廃止','号器更新','号器廃止','送電線増容量']
 let draft
 function build(kind,i,b){
