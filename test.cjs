@@ -22,8 +22,8 @@ for(let j=0;j<17;j++)next();assert.equal(s.apps[0].state,1);next();assert.equal(
 assert.equal(s.sites[2].c,435)
 s=JSON.parse(localStorage.getItem(key));assert.equal(study().load[2],355)
 for(let i=0;i<5;i++)go(i)
-s=init();let prior=risk();plan(1,2,6);for(let i=0;i<42;i++)next();assert.equal(s.edges.length,1021);assert(risk()<prior)
-plan(2,9,1);for(let i=0;i<72;i++)next();assert.equal(s.sites[9].d,120)
+s=init();let prior=risk();plan(1,2,6);resolveLand(0,true);for(let i=0;i<42;i++)next();assert.equal(s.edges.length,1021);assert(risk()<prior)
+plan(2,9,1);resolveLand(0,true);for(let i=0;i<72;i++)next();assert.equal(s.sites[9].d,120)
 plan(3,9,1);for(let i=0;i<6;i++)next();assert.equal(s.sites[1].d,255);assert.equal(s.sites[9].n,0)
 assert.equal(s.apps[0].state,4)
 s=init();sign(2);assert.equal(study().gen[3],240)
@@ -212,5 +212,54 @@ assert.equal(s.business.queue[0].hold,'資金不足');s.cash=160;next();assert(!
 let old=copy(s);delete old.business;old.apps=old.apps.filter(a=>!a.major)
 s=expand(old);assert.equal(ledger().orders,24);assert.equal(s.apps.filter(a=>a.major).length,1)
 console.log('Fiscal limits, investment queue, scenarios, large contracts, score, migration and region names passed')
+}
+{
+s=init();tab=4;zone=''
+busCheck(2,1);next();assert(s.sites[2].units[0].busStop);assert.equal(reserveCapacity(2),142);next();assert(!s.sites[2].units[0].busStop);assert.equal(reserveCapacity(2),285);s=init()
+let unit=s.sites[2].units[0]
+changeSwitch(2,1,1);assert(!unit.isolated)
+changeSwitch(2,1,0);assert.equal(incidentLoss(),103)
+changeSwitch(2,1,1);changeSwitch(2,1,0);assert(unit.open)
+changeSwitch(2,1,2);assert.equal(busOf(unit),2)
+changeSwitch(2,1,1);changeSwitch(2,1,0);assert.equal(incidentLoss(),0)
+inspectAsset(2,1,false,1);assert.equal(unit.inspection,1)
+next();assert(unit.off);assert.equal(reserveCapacity(2),142)
+let pool=inventory().filter(a=>a.i===2&&!stopped(a.x))
+disaster(pool,.7);assert.equal(faultList().length,3)
+render();s=expand(JSON.parse(localStorage.getItem(key)))
+assert.equal(faultList().length,3)
+let cashBefore=s.cash;restore(true,1);assert.equal(s.cash,cashBefore-3)
+assert.equal(faultList().length,2)
+next();assert(!s.sites[2].units[0].off);assert(s.sites[2].units[0].careUntil>=26)
+for(let n=0;n<3;n++)next()
+assert(!s.fault)
+s=init();failAsset(inventory().find(a=>a.i===2&&!a.line));let legacyGame=copy(s)
+delete legacyGame.fault.count;delete legacyGame.sites[2].units[0].incident
+s=expand(legacyGame);assert.equal(faultList().length,1);restore(true);assert(!s.fault)
+s=init();tab=4
+fake.sizeChoice={value:'300'};plan(0,2)
+assert.equal(s.jobs[0].mw,300);assert.equal(s.jobs[0].cost,42)
+for(let n=0;n<24;n++)next()
+assert.equal(s.sites[2].c,585)
+s=init();fake.cableChoice={value:'1'};fake.circuitsChoice={value:'2'};fake.wireType={value:'1'}
+plan(1,2,6);assert.equal(s.jobs[0].end,70)
+for(let n=0;n<3;n++)next()
+assert.equal(s.jobs[0].end,76);resolveLand(0,true);assert.equal(s.jobs[0].end,76)
+let g=future(),line=g.edges.at(-1);assert.equal(line.c,1800);assert.equal(line.n,2);assert.equal(line.conductor,'大容量CV')
+s=init();tab=4;renewalDialog()
+let picks=renewalList().slice(0,2)
+assert.equal(picks.length,2);fake.renew0.checked=true;fake.renew1.checked=true
+updateBudget(2026,1);orderRenewals();assert(!s.jobs.length)
+updateBudget(2026,180);orderRenewals();assert.equal(s.jobs.length,2)
+tab=4
+for(let n=1;n<=24;n++){
+ next()
+ for(let a of picks){
+  let end=a.line?24:18
+  if(n===end-1)assert(a.x.workStop)
+  if(n===end){assert(!a.x.workStop);assert.equal(a.x.born,end)}
+ }
+}
+console.log('Switchgear, inspections, compound disasters, migration, design choices, delay and bulk renewal passed')
 }
 `,context)
