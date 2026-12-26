@@ -13,11 +13,27 @@ next();next();assert.equal(s.apps[0].state,1);next();assert.equal(s.apps[0].stat
 assert.equal(s.sites[2].c,435)
 s=JSON.parse(localStorage.getItem(key));assert.equal(study().load[2],355)
 for(let i=0;i<5;i++)go(i)
-s=init();let prior=risk();plan(1,2,6);for(let i=0;i<5;i++)next();assert.equal(s.edges.length,9);assert(risk()<prior)
+s=init();let prior=risk();plan(1,2,6);for(let i=0;i<5;i++)next();assert.equal(s.edges.length,987);assert(risk()<prior)
 plan(2,9,1);for(let i=0;i<9;i++)next();assert.equal(s.sites[9].d,120)
 plan(3,9,1);for(let i=0;i<4;i++)next();assert.equal(s.sites[1].d,255);assert.equal(s.sites[9].n,0)
 assert.equal(s.apps[0].state,4)
 s=init();sign(2);assert.equal(study().gen[3],240)
 for(let i=0;i<120;i++)next()
 assert(Number.isFinite(s.cash));console.log('All scenarios passed')
+s=init();assert.equal(s.sites.filter(v=>v.n).length,915);assert.equal(s.edges.length,986)
+assert.equal(s.sites.filter(v=>v.kv===77&&v.n).length,803)
+let fake={}, documentStub={getElementById(k){return fake[k]??={}}}
+globalThis.document=documentStub
+go(0)
+function shown(){return +fake.caption.textContent.split(' ')[0]}
+assert.equal(shown(),112)
+for(let kv of [500,275,154,77]){voltage(kv);assert.equal(shown(),s.sites.filter(v=>v.n&&v.kv===kv).length)}
+for(let area of Object.keys(areas)){region(area);assert(zoom>=2.45);assert(shown()>0);assert(!fake.network.innerHTML.includes('NaN'))}
+region('');scaleAt(3);assert(zoom===3)
+results('上牧');assert(fake.hits.innerHTML.includes('上牧'))
+let low=s.sites.findIndex(v=>v.code==='北A')
+locate(low);assert(fake.network.innerHTML.includes('木代'));site(low);assert(sheet.innerHTML.includes('77 / 22'))
+plan(0,low);let oldCap=s.sites[low].c;next();next();next();assert.equal(s.sites[low].c,oldCap+30)
+let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,986)
+console.log('Map layers, zoom, lookup, migration and 77kV passed')
 `,context)
