@@ -13,14 +13,14 @@ next();next();assert.equal(s.apps[0].state,1);next();assert.equal(s.apps[0].stat
 assert.equal(s.sites[2].c,435)
 s=JSON.parse(localStorage.getItem(key));assert.equal(study().load[2],355)
 for(let i=0;i<5;i++)go(i)
-s=init();let prior=risk();plan(1,2,6);for(let i=0;i<5;i++)next();assert.equal(s.edges.length,983);assert(risk()<prior)
+s=init();let prior=risk();plan(1,2,6);for(let i=0;i<5;i++)next();assert.equal(s.edges.length,1020);assert(risk()<prior)
 plan(2,9,1);for(let i=0;i<9;i++)next();assert.equal(s.sites[9].d,120)
 plan(3,9,1);for(let i=0;i<4;i++)next();assert.equal(s.sites[1].d,255);assert.equal(s.sites[9].n,0)
 assert.equal(s.apps[0].state,4)
 s=init();sign(2);assert.equal(study().gen[3],240)
 for(let i=0;i<120;i++)next()
 assert(Number.isFinite(s.cash));console.log('All scenarios passed')
-s=init();assert.equal(s.sites.filter(v=>v.n).length,915);assert.equal(s.edges.length,982)
+s=init();assert.equal(s.sites.filter(v=>v.n).length,915);assert.equal(s.edges.length,1019)
 assert.equal(s.sites.filter(v=>v.kv===77&&v.n).length,803)
 let fake={}, documentStub={getElementById(k){return fake[k]??={}}}
 globalThis.document=documentStub
@@ -34,18 +34,43 @@ results('上牧');assert(fake.hits.innerHTML.includes('上牧'))
 let low=s.sites.findIndex(v=>v.code==='北A')
 locate(low);assert(fake.network.innerHTML.includes('木代'));site(low);assert(sheet.innerHTML.includes('77 / 22'))
 plan(0,low);let oldCap=s.sites[low].c;next();next();next();assert.equal(s.sites[low].c,oldCap+30)
-let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,982)
+let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,1019)
 console.log('Map layers, zoom, lookup, migration and 77kV passed')
 
 s=init()
 assert(!s.edges.some(e=>disputed(e.id)))
 for(let v of s.sites.filter(v=>v.n))assert(registry[v.code])
-for(let e of s.edges)assert.equal(registry[e.id][0][2],s.sites[e.a].code+'→'+s.sites[e.b].code)
+for(let e of s.edges)assert.equal((corrected.get(String(e.id))?.join("→")||registry[e.id][0][2]),s.sites[e.a].code+'→'+s.sites[e.b].code)
 assert.equal(registry['姫BQ'][0][7],0);assert.equal(registry['姫BQ'][0][6],9)
 assert.equal(registry['姫BQ'][1][7],null);assert.equal(registry['北A'][0][5],-24)
 assert.equal(registry['和BQ'][0][1],33)
 assert.equal(sheetList.length,31)
+for(let v of s.sites.filter(v=>v.n)){
+ assert.equal(registry[v.code][0][0],v.name)
+ assert(positions[v.code].every(Number.isFinite))
+}
+for(let e of s.edges)for(let i of [e.a,e.b]){
+ let b=codes[s.sites[i].code]
+ assert(b[2]===e.kv||b[4].some(r=>r[0]===e.kv))
+}
+assert.equal(report('神EF@33').includes('有馬支線'),false)
+assert(report('神EF').includes('有馬支線'))
+assert(report('和AV@33').includes('甲斐川高津尾線'))
+assert(!report('和AV').includes('甲斐川高津尾線'))
+assert(isLine('30-A')&&isLine('30-B')&&!isLine('AI-1'))
+assert.equal(codes.CN[3],'滋');assert.equal(codes.CB[3],'神')
+assert.equal(positions.BK,positions.H)
+assert.equal(corrected.get('158').join(),'AA,L')
+assert.equal(corrected.get('64').join(),'BE,G')
+let priorSave=copy(s);delete priorSave.revision5
+priorSave.edges=priorSave.edges.filter(e=>!corrected.has(String(e.id)))
+assert.equal(expand(expand(priorSave)).edges.length,1019)
+assert.equal(new Set(priorSave.edges.map(e=>String(e.id))).size,1019)
+
 setReading(true)
+voltage(500);assert(fake.network.innerHTML.includes('data-junction'))
+showJunction(0);assert(sheet.innerHTML.includes('南近江線'))
+chooseNode(s.sites.findIndex(v=>v.code==='BA'));assert(sheet.innerHTML.includes('500 / 154'))
 for(let i=1;i<=31;i++){pickSheet(i);assert(refKeys.some(k=>belongs(k,i)));assert(!fake.network.innerHTML.includes('NaN'))}
 pickSheet(12);assert(fake.refHits.innerHTML.includes('御着'));detailRef(refKeys.indexOf('姫BQ'));assert(sheet.innerHTML.includes('9 MW'))
 setReading(false)
