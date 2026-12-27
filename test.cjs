@@ -395,4 +395,44 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  s=init();build(1,2,6);handlers();assert(quote.innerHTML.includes('0 → 1200 MW'));assert(draft.valid)
  console.log('Storage, bidirectional checks, DC ramp, transformer bays and line previews passed')
 }
+{
+ s=init();tab=3;zone=''
+ function check16(){
+  for(let a of (sheet.innerHTML+page.innerHTML).matchAll(/on(?:click|change|input)="([^"]+)"/g))new Function(a[1].replaceAll('&quot;','"'))
+ }
+ function choose16(id,slot=0){
+  let fn=[...sheet.innerHTML.matchAll(/onchange="(setVendor[^"]+)"/g)][slot][1]
+  new Function(fn).call({value:String(id)})
+ }
+ for(let k=0;k<8;k++){officePanel(k);check16()}
+ let area=s.sites[2].area,other=s.sites.findIndex(v=>v.n&&v.area!==area)
+ officePanel(Object.keys(areas).indexOf(area))
+ choose16(1);choose16(2,1)
+ assert.equal(vendorFor(2,0),1);assert.equal(vendorFor(2,7),2);assert.equal(vendorFor(other,0),0)
+ assert(sheet.innerHTML.includes('千里変電工業 ／ 工期を20%短縮'))
+ assert.equal(assess(0).finish,15)
+ fromSite.value='2';toSite.value='6'
+ for(let [id,v] of Object.entries({bankCount:1,sizeChoice:150,circuitsChoice:1,cableChoice:0,wireType:0}))document.getElementById(id).value=String(v)
+ build(0,2);check16();assert.equal(draft.vendor,1);assert.equal(draft.end,15)
+ choose16(0);assert.equal(draft.end,18);assert(quote.innerHTML.includes('青葉総合工事'))
+ assert.equal(vendorFor(1,0),1);assert.equal(vendorFor(2,1),2)
+ s=expand(JSON.parse(localStorage.getItem(key)));assert.equal(vendorFor(2,0),0)
+ choose16(-1);assert.equal(draft.end,15)
+ build(1,2,6);assert.equal(draft.vendor,2);assert.equal(draft.end,34)
+ choose16(1);assert.equal(draft.end,42);choose16(2);assert.equal(draft.end,34)
+ order();let finish=s.jobs[0].end
+ setVendor(2,1,0);assert.equal(s.jobs[0].vendor,2)
+ transferPanel(0,0);check16();transferJob(0,0)
+ assert.equal(s.jobs[0].vendor,0);assert.equal(s.jobs[0].end,finish)
+ s.jobs.push({vendor:1,people:16});transferJob(0,1);assert.equal(s.jobs[0].vendor,0);s.jobs.pop()
+ queueUnit(2,fiscal()+1);assert.equal(s.business.queue[0].vendor,1)
+ changeReservation(0,2);assert.equal(s.business.queue[0].vendor,2)
+ s=expand(JSON.parse(localStorage.getItem(key)));assert.equal(s.business.queue[0].vendor,2)
+ assert.equal(s.jobs[0].vendor,0)
+ s=init();delete s.assignments;s.vendor=2;s=expand(s)
+ assert.equal(vendorFor(2,0),2);siteVendors(2);choose16(1);assert.equal(vendorFor(2,0),1)
+ review(0);check16();choose16(0);assert.equal(assess(0).finish,18)
+ renewalPlan();check16();renewalDialog();check16()
+ console.log('Office and site contractors, live estimates, migrations, reservation and job transfers passed')
+}
 `,context)
