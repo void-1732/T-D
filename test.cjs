@@ -571,4 +571,26 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  a=fresh19();t=s.towns[s.sites[2].area];rejectCase(0);rejectCase(0);assert.equal(t.lost,1);assert(t.index<100);assert.equal(a.state,3)
  console.log('Negotiations, partial supply 40+60, completion, DR, relocation, delay and rejection passed')
 }
+{
+ let fake={};globalThis.document={getElementById(k){return fake[k]??={}}}
+ s=init();zone='';tab=0;reading=false;dispatch=null;render()
+ assert(page.innerHTML.includes('経年劣化・取替'))
+ openWear()
+ let el=document.getElementById('wearHits')
+ assert(el.innerHTML.includes('取替へ'))
+ for(let a of (sheet.innerHTML+el.innerHTML).matchAll(/on(?:click|change|input)="([^"]+)"/g))new Function(a[1].replaceAll('&quot;','"'))
+ let list=wearItems(),u=list.find(a=>a.urgent&&!a.line&&s.sites[a.i].kv===77&&a.x.low===6.6),e=list.find(a=>a.line&&a.urgent)
+ assert(u&&e);wearFilter.area=u.area;wearFilter.q=name(u.i);wearFilter.type=1;wearFilter.view=1;paintWear();assert(el.innerHTML.includes(u.title))
+ let args=[u.i,u.id,false];wearDetail(...args,true,0);assert(sheet.innerHTML.includes('CUB'))
+ wearImpact(...args,0);assert(document.getElementById('wearImpact').innerHTML.includes('MWh'))
+ u.x.inspection=3;orderWear(...args,0);assert.equal(s.jobs.length,0);delete u.x.inspection
+ u.x.renewRef=77;orderWear(...args,0);assert.equal(s.jobs.length,0);delete u.x.renewRef
+ let oldCash=s.cash;s.cash=0;orderWear(...args,0);assert(!s.jobs.length);s.cash=oldCash
+ let cap=s.sites[u.i].c,lc=e.x.c;tab=4
+ orderWear(...args,0);orderWear(...args,0);orderWear(e.i,e.id,true,0);assert.equal(s.jobs.length,2)
+ s=expand(JSON.parse(localStorage.getItem(key)));let unit=wearTarget(...args).x,wire=s.edges[e.id]
+ for(let m=1;m<=24;m++){next();if(m===17)assert(unit.workStop);if(m===18)assert.equal(condition(unit),100);if(m===23)assert(wire.workStop)}
+ assert.equal(age(wire.born),0);assert.equal(age(unit.born),0);assert.equal(wire.c,lc);assert.equal(s.sites[u.i].c,cap);assert(!wire.workStop&&!unit.workStop)
+ console.log('Aging dashboard, filtering, status, outages, commissioning and duplicate guards passed')
+}
 `,context)
