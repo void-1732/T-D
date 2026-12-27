@@ -634,4 +634,38 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  assert.equal(JSON.parse(mem[key]).cash,707)
  console.log('Regional management, isolated staffing/budget, AI, annual rollover and save slots passed')
 }
+{
+ let mem={};globalThis.confirm=()=>true
+ localStorage.setItem=(k,v)=>mem[k]=v;localStorage.getItem=k=>mem[k]??null
+ s=init();zone='';tab=3;reading=false;render()
+ assert(page.innerHTML.includes('予防保全予算'));assert.equal(managerCap(true),5)
+ let total=remaining(),cash=s.cash,item=inventory().find(x=>x.line)
+ prevent(item.i,item.id,true,2);prevent(item.i,item.id,true,2)
+ assert.equal(careAccount().used,1);assert.equal(remaining(),total);assert.equal(s.cash,cash-1)
+ assert(sheet.innerHTML.includes('今年度の支出履歴'))
+ delete ledger().care
+ s=expand(copy(s));assert.equal(careAccount().used,1);assert.equal(careAccount().items[0].title,item.title)
+ s.m=3;assert.equal(careAccount().used,0)
+ beginOffice(0);tab=3;let candidates=inventory().filter(x=>!x.line)
+ assert.equal(careAccount().cap,6);assert.equal(managerCap(true),3);assert.equal(managerCap(false),4)
+ for(let x of candidates.slice(0,7))prevent(x.i,x.id,false,1)
+ assert.equal(careAccount().used,6);assert.equal(s.cash,66);assert.equal(remaining(),72)
+ assert(!candidates[6].x.careUntil)
+ let wire=inventory().find(x=>x.line),u=candidates[7]
+ orderWear(wire.i,wire.id,true,0);orderWear(u.i,u.id,false,0)
+ assert.equal(managers(true).free,2);assert.equal(managers(false).free,3)
+ let j={i:u.i,kind:1,vendor:0,people:3}
+ assert(crewIssue([j,j,j]).includes('送電の自社管理者'))
+ assert.equal(crewIssue([j,j,{...j,kind:4}]),'')
+ let sub={...j,kind:0,vendor:1}
+ assert(crewIssue([sub,sub,sub,{...sub,vendor:2}]).includes('変電の自社管理者'))
+ assert.equal(lineJob({kind:6}),true);assert.equal(lineJob({kind:2}),false)
+ s=expand(JSON.parse(mem[branchKey]));assert.equal(careAccount().left,0)
+ s.m=15;assert.equal(careAccount().left,6);assert.equal(careAccount(2027).used,6)
+ s.cash=0;assert.equal(careAccount().spendable,0)
+ for(let f of [carePanel,chooseBranch,botReport,reliabilityPanel]){
+  f();for(let a of sheet.innerHTML.matchAll(/on(?:click|change|input)="([^"]+)"/g))new Function(a[1].replaceAll('&quot;','"'))
+ }
+ console.log('Prevention appropriation, cash, history migration, annual rollover and independent line/substation staffing passed')
+}
 `,context)
