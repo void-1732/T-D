@@ -668,4 +668,52 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  }
  console.log('Prevention appropriation, cash, history migration, annual rollover and independent line/substation staffing passed')
 }
+{
+ s=init();zone='';tab=1;reading=false
+ function factory23(i){let a={i,w:1,connected:0,state:2,name:name(i)+'試験工場',profile:3};s.apps.push(a);return a}
+ let safe=factory23(1),f1=factory23(2),f2=factory23(2)
+ let step23=(hot=[2])=>{
+  s.m++;let peak=s.sites.map(()=>0);for(let i of hot)peak[i]=s.sites[i].c
+  regionalMonth(ledger(),{peak,hot:[],energy:0})
+ }
+ s.m=35
+ for(let n=0;n<11;n++)step23()
+ assert.equal(f1.stressMonths,11);assert.equal(safe.stressMonths,0)
+ regionView('姫');assert(sheet.innerHTML.includes('11か月連続で逼迫'))
+ step23([]);assert.equal(f1.stressMonths,0)
+ for(let n=0;n<12;n++)step23()
+ assert.equal(f1.state,6);assert.equal(safe.state,2);assert.equal(f2.state,2)
+ assert(f1.answer.includes(name(2)))
+ delete s.towns.姫.lastExit
+ s=expand(copy(s))
+ for(let n=0;n<11;n++)step23()
+ assert.equal(s.towns.姫.closed,1)
+ step23();assert.equal(s.towns.姫.closed,2)
+ let a={i:0};for(let n=0;n<12;n++)updatePlantStress(a,new Set([n%2]),[1,-1])
+ assert.equal(a.stressMonths,1);assert.equal(a.stressAt,1)
+ for(let n=0;n<11;n++)updatePlantStress(a,new Set([1]),[1,-1])
+ assert.equal(a.stressMonths,12)
+ s=init();let e=factory23(1);factory23(2);s.m=36;s.towns.姫.index=90
+ step23([]);step23([]);assert.equal(e.state,6);assert.equal(s.towns.姫.closed,1)
+ s=init()
+ let k=s.apps.findIndex(a=>a.major),i=s.apps[k].i
+ s.sites[i].slots=s.sites[i].n
+ function follow23(kind){
+  review(k)
+  let fn=[...sheet.innerHTML.matchAll(/onclick="(build[(][0-9,]+[)])"/g)].find(x=>x[1].startsWith('build('+kind+','))[1]
+  let [op,from,to,id]=fn.match(/[0-9]+/g).map(Number)
+  assert.equal(id,k);fromSite.value=String(from);toSite.value=String(to);quote.dataset={review:String(id)}
+  new Function(fn)()
+  assert(sheet.innerHTML.includes('value="'+from+'" selected'));assert(sheet.innerHTML.includes('value="'+to+'" selected'))
+  assert(sheet.innerHTML.includes('申請詳細へ戻る'));assert(quote.innerHTML.includes('申請を含めた完工後'))
+  assert.equal(s.apps[k].state,0);assert(!s.jobs.length)
+  for(let a of sheet.innerHTML.matchAll(/on(?:click|change|input)="([^"]+)"/g))new Function(a[1].replaceAll('&quot;','"'))
+ }
+ follow23(2);assert.equal(draft.b,i);assert.equal(s.sites[draft.i].area,s.sites[i].area)
+ assert(draft.valid);order();assert.equal(s.apps[k].state,0);assert.equal(s.jobs.length,1);assert(sheet.innerHTML.includes(s.apps[k].name))
+ s=init();s.edges=s.edges.filter(e=>e.a!==i&&e.b!==i);routeCache.delete(s);for(let v of s.sites)v.feed=v.c;s.sites[i].feed=s.sites[i].d;s.apps[k].w=10
+ assert.equal(assess(k).check.missing,10)
+ follow23(1);assert.equal(draft.i,i);assert(draft.b!==i)
+ console.log('Plant-specific congestion, exit spacing, recovery, migration and direct construction previews passed')
+}
 `,context)
