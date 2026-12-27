@@ -359,4 +359,40 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  assert(!s.sites[2].units[0].off)
  console.log('Hourly dispatch, calendar, DR, energy accounting, curtailment, outages and connection review passed')
 }
+{
+ s=init();tab=1;zone='';dispatch=null
+ const set15=o=>{for(let [id,v] of Object.entries(o))document.getElementById(id).value=String(v)}
+ const handlers=()=>{for(let x of (sheet.innerHTML+quote.innerHTML).matchAll(/on(?:click|change|input)="([^"]+)"/g))new Function(x[1].replaceAll('&quot;','"'))}
+ assert(applications().includes('＋ 系統用蓄電池'))
+ customRequest(2,15);handlers();assert(sheet.innerHTML.includes('蓄電時間'))
+ set15({testSite:2,testType:15,testMW:30,testDue:24,testFee:8,storageHours:1,chargeTime:1})
+ let base=study(),day=operations(s),k=s.apps.length
+ submitCase();handlers();assert(sheet.innerHTML.includes('60 MWh'))
+ let a=s.apps[k],r=study(s,a)
+ assert.equal(r.load[2]-base.load[2],30);assert.equal(r.gen[2]-base.gen[2],30)
+ assert.equal(storageMW(a,1),30);assert.equal(storageMW(a,3),0)
+ connectionStudy(k);assert(sheet.innerHTML.includes('1時間ごと'))
+ sign(k);assert.equal(a.state,2)
+ let after=operations(s)
+ for(let h=0;h<48;h++)assert.equal(after.days[h].net[2]-day.days[h].net[2],storageMW(a,h%24))
+ changeUsage(k);assert.equal(storageMW(a,10),30)
+ s=init();customRequest(2,4);handlers();assert(sheet.innerHTML.includes('段階')||sheet.innerHTML.includes('半年間'))
+ set15({testType:4,testMW:100,dcRamp:1})
+ submitCase();k=s.apps.length-1;a=s.apps[k];assert(a.ramp)
+ assert.equal(study(s,a).load[2],study().load[2]+100)
+ for(let m of [5,6]){
+  let x=projectMonth(10+m,a,[],10),q=sample(x,5,false)
+  x.apps[k].state=0
+  assert.equal(q.net[2]-sample(x,5,false).net[2],m===5?50:100)
+ }
+ s=init();site(2);assert(sheet.innerHTML.indexOf('変圧器を増設')<sheet.innerHTML.indexOf('変圧器別の管理'))
+ assert(assets().includes('送電線を増設'));assert(workBoard().includes('変圧器を増設'))
+ fromSite.value=2;toSite.value=6
+ set15({bankCount:2,sizeChoice:150,wireType:0,cableChoice:0,circuitsChoice:2})
+ build(0,2);handlers();assert(quote.innerHTML.includes('285 → 585 MW'));assert(draft.valid);order()
+ assert.equal(future().sites[2].c,585)
+ set15({bankCount:3});build(0,2);assert(!draft.valid);assert(quote.innerHTML.includes('空き区画が不足'))
+ s=init();build(1,2,6);handlers();assert(quote.innerHTML.includes('0 → 1200 MW'));assert(draft.valid)
+ console.log('Storage, bidirectional checks, DC ramp, transformer bays and line previews passed')
+}
 `,context)
