@@ -22,14 +22,14 @@ for(let j=0;j<17;j++)next();assert.equal(s.apps[0].state,1);next();assert.equal(
 assert.equal(s.sites[2].c,435)
 s=JSON.parse(localStorage.getItem(key));assert.equal(study().load[2],baseLoad(s,s.sites[2])+110);assert(study().load[2]<355)
 for(let i=0;i<5;i++)go(i)
-s=init();let prior=risk();plan(1,2,6);resolveLand(0,true);for(let i=0;i<42;i++)next();assert.equal(s.edges.length,1021);assert(risk()<prior)
+s=init();let prior=risk();plan(1,2,6);resolveLand(0,true);for(let i=0;i<42;i++)next();assert.equal(s.edges.length,1107);assert(risk()<prior)
 plan(2,9,1);resolveLand(0,true);for(let i=0;i<72;i++)next();assert.equal(s.sites[9].d,120)
 plan(3,9,1);for(let i=0;i<6;i++)next();assert.equal(s.sites[1].d,255);assert.equal(s.sites[9].n,0)
 assert.equal(s.apps[0].state,4)
 s=init();sign(2);assert.equal(study().gen[3],240)
 for(let i=0;i<120;i++)next()
 assert.equal(s.books.length,12);assert(Number.isFinite(s.cash));console.log('All scenarios passed')
-s=init();assert.equal(s.sites.filter(v=>v.n).length,914);assert.equal(s.edges.length,1020)
+s=init();assert.equal(s.sites.filter(v=>v.n).length,1412);assert.equal(s.edges.length,1106)
 assert.equal(s.sites.filter(v=>v.kv===77&&v.n).length,803)
 let fake={}, documentStub={getElementById(k){return fake[k]??={}}}
 globalThis.document=documentStub
@@ -61,13 +61,13 @@ results('上牧');assert(fake.hits.innerHTML.includes('上牧'))
 let low=s.sites.findIndex(v=>v.code==='北A')
 locate(low);assert(fake.network.innerHTML.includes('木代'));site(low);assert(sheet.innerHTML.includes('77 / 22'))
 plan(0,low);let oldCap=s.sites[low].c;for(let j=0;j<9;j++)next();assert.equal(s.sites[low].c,oldCap+30)
-let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,1020)
+let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,1106)
 console.log('Map layers, zoom, lookup, migration and 77kV passed')
 
 s=init()
 assert(!s.edges.some(e=>disputed(e.id)))
 for(let v of s.sites.filter(v=>v.n))assert(registry[v.code])
-for(let e of s.edges)assert.equal((corrected.get(String(e.id))?.join("→")||registry[e.id][0][2]),s.sites[e.a].code+'→'+s.sites[e.b].code)
+for(let e of s.edges)assert.equal((corrected.get(String(e.id))?.join("→")||registry[e.id][0][2]),displayCode(s.sites[e.a].code)+'→'+displayCode(s.sites[e.b].code))
 assert.equal(registry['姫BQ'][0][7],0);assert.equal(registry['姫BQ'][0][6],9)
 assert.equal(registry['姫BQ'][1][7],null);assert.equal(registry['北A'][0][5],-24)
 assert.equal(registry['和BQ'][0][1],33)
@@ -91,8 +91,8 @@ assert.equal(corrected.get('158').join(),'AA,L')
 assert.equal(corrected.get('64').join(),'BE,G')
 let priorSave=copy(s);delete priorSave.revision5;delete priorSave.revision6
 priorSave.edges=priorSave.edges.filter(e=>!corrected.has(String(e.id)))
-assert.equal(expand(expand(priorSave)).edges.length,1020)
-assert.equal(new Set(priorSave.edges.map(e=>String(e.id))).size,1020)
+assert.equal(expand(expand(priorSave)).edges.length,1106)
+assert.equal(new Set(priorSave.edges.map(e=>String(e.id))).size,1106)
 
 setReading(true)
 voltage(500);assert(fake.network.innerHTML.includes('data-junction'))
@@ -185,7 +185,7 @@ let major=s.apps.findIndex(a=>a.major)
 assert(major>=0&&assess(major).bundle)
 assert.equal(fiscal(),2026);assert.equal(fiscal(3),2027)
 assert.equal(Object.keys(areas).length,8);assert(!areas.若&&!areas.外)
-assert.equal(s.sites.filter(v=>v.n&&v.area==='京').length,122)
+assert.equal(s.sites.filter(v=>v.n&&v.area==='京').length,217)
 assert(!s.sites.some(v=>v.area==='外'&&v.n));assert(!refKeys.includes('AE'))
 let plain=t=>t.replace(/<[^>]*>/g,' ')
 for(let k of ['AM','奈A']){let i=s.sites.findIndex(v=>v.code===k);site(i);assert(!plain(sheet.innerHTML+report(k)+label(i)+refResult(k)).includes(k))}
@@ -473,5 +473,50 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  transferJob(0,local+1);assert.equal(s.jobs[0].vendor,2)
  assert.equal(companyList().includes('播磨みらい電設'),true)
  console.log('Regional vendors, both-end checks, comparisons, job search, reservations and transfers passed')
+}
+{
+ s=init();zone='';tab=0;reading=false;district=0;loadMode=false;region('')
+ assert.equal(localBanks.length,498);assert.equal(localWires.length,86)
+ assert.equal(mapNodes.length,914);assert.equal(mapLines.length,1020)
+ for(let kv of [33,22]){
+  voltage(kv);assert.equal(layer,0);assert(!map().includes('voltage('+kv+')'))
+  scaleAt(5);assert(mapNodes.every(i=>s.sites[i].kv>=77));assert(mapLines.every(i=>s.edges[i].kv>=77))
+  let count=0
+  for(let z of Object.keys(areas)){
+   region(z);voltage(kv);let data=localIndex(kv);count+=data.points.length
+   assert.equal(+document.getElementById('caption').textContent.split(' ')[0],data.points.length)
+   assert(data.lines.every(j=>s.edges[j].kv===kv));assert(map().includes('voltage('+kv+')'))
+   localList();assert(!sheet.innerHTML.includes('NaN'))
+  }
+  assert.equal(count,kv===33?222:276);region('')
+ }
+ let old=copy(s);delete old.regional18;old.sites=old.sites.filter(v=>v.kv>=77);old.edges=old.edges.filter(e=>e.kv>=77)
+ old.jobs=[{kind:0,i:2,begin:0,end:18,cost:24,paid:5,title:'続行'}]
+ let imported=expand(expand(old));assert.equal(imported.sites.length,s.sites.length);assert.equal(imported.jobs[0].i,2)
+ tab=3;workTab=0
+ let i=s.sites.findIndex(v=>v.kv===77&&v.units.length&&v.units.every(u=>u.low===6.6)&&s.sites.some(x=>x.area===v.area&&x.kv===22))
+ let v=s.sites[i],n=v.n
+ let set=(k,x)=>document.getElementById(k).value=String(x)
+ for(let [k,x] of Object.entries({bankCount:2,sizeChoice:30,secondaryKV:6.6,wireType:0,cableChoice:0,circuitsChoice:1}))set(k,x)
+ fromSite.value=String(i);build(0,i);assert(draft.valid)
+ assert(quote.innerHTML.includes('6.6 kV CUB'));assert(quote.innerHTML.includes('77 kV機器'))
+ assert.equal(draft.cost,28);assert.equal(draft.people,12);order()
+ assert.equal(v.n,n);assert.equal(future().sites[i].n,n+2)
+ for(let m=0;m<9;m++)next()
+ assert.equal(v.n,n+2);assert.equal(v.units.at(-1).low,6.6)
+ assert(kitInventory(i).includes((n+2)+' 式'));v.units.at(-1).open=true
+ assert(kitInventory(i).includes((n+1)+' / '+(n+2)+' 式'))
+ s=init();v=s.sites[i];set('bankCount',1);set('secondaryKV',22);build(0,i)
+ assert(!quote.innerHTML.includes('6.6 kV CUB'));assert(quote.innerHTML.includes('22 kV機器'))
+ let b=s.sites.findIndex(x=>x.area===v.area&&x.kv===22)
+ assert(!linkVoltage(v,s.sites[b]));change(s,draft);assert.equal(linkVoltage(v,s.sites[b]),22)
+ toSite.value=String(b);build(1,i,b);assert.equal(draft.kv,22);assert.equal(draft.perCircuit,12)
+ let g=future();change(g,draft);assert.equal(g.edges.at(-1).kv,22)
+ assert.equal(g.edges.at(-1).c,12)
+ let a=s.sites.findIndex(x=>x.code==='京K')
+ assert.equal(s.sites[a].kv,33);assert.equal(s.sites[upstream(s).parent[a]].name,s.sites.find(x=>x.code==='京P').name)
+ locate(a);assert.equal(zone,'京');assert.equal(layer,33)
+ let j=s.sites.findIndex(x=>x.code==='北FH');locate(j);assert.equal(layer,22);assert.equal(zone,'北')
+ console.log('Regional 33/22 kV, migration, transformer equipment, CUB commissioning and secondary connections passed')
 }
 `,context)
