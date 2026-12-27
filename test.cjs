@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'), vm=require('node:vm'),fs=require('node:fs')
 const src=fs.readFileSync('public-grid.js','utf8')+'\n'+fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]
 let saved
-const context={assert,console,navigator:{},window:{scrollTo(){}},localStorage:{setItem(k,v){saved=v},getItem(){return saved}},setTimeout(){},clearTimeout(){},sheet:{showModal(){},close(){}}}
+const context={assert,console,Math,Date,Float64Array,Int8Array,Int32Array,navigator:{},window:{scrollTo(){}},localStorage:{setItem(k,v){saved=v},getItem(){return saved}},setTimeout(){},clearTimeout(){},sheet:{showModal(){},close(){}}}
 for(let k of ['topbar','page','tabs','quote','toast','fromSite','toSite'])context[k]={}
 vm.runInNewContext(src+`
 assert(study().ok)
@@ -164,13 +164,13 @@ assert.equal(s.cash,159);assert(condition(item.x)>initialGrade)
 s.m+=36;assert(condition(item.x)<=initialGrade)
 s=init()
 failAsset(inventory().find(a=>!a.line&&a.i===2&&a.id===1))
-assert.equal(s.fault.loss,103);assert.equal(reserveCapacity(2),142);assert.equal(s.cash,156)
-render();s=expand(JSON.parse(localStorage.getItem(key)));assert.equal(incidentLoss(),103);reliabilityPanel()
-assert(sheet.innerHTML.includes('停電中'))
+assert.equal(s.fault.loss,45);assert.equal(reserveCapacity(2),142);assert.equal(s.cash,156)
+render();s=expand(JSON.parse(localStorage.getItem(key)));assert.equal(incidentLoss(),45);reliabilityPanel()
+assert(sheet.innerHTML.includes('停電見込'))
 for(let j=0;j<3;j++)next()
 assert.equal(s.fault,null);assert.equal(s.reliability.outageMonths,3)
-assert.equal(s.reliability.cost,19);assert.equal(reserveCapacity(2),285)
-assert.equal(s.books.reduce((n,b)=>n+b.repair,0),19)
+assert.equal(s.reliability.cost,10);assert.equal(reserveCapacity(2),285)
+assert.equal(s.books.reduce((n,b)=>n+b.repair,0),10)
 s=init();failAsset(inventory().find(a=>a.line&&a.id===0))
 assert(s.edges[0].failed);let before=s.cash;restore(true);restore(true)
 assert.equal(s.cash,before-3);assert(!s.edges[0].failed);assert(!s.fault)
@@ -218,7 +218,7 @@ s=init();tab=4;zone=''
 busCheck(2,1);next();assert(s.sites[2].units[0].busStop);assert.equal(reserveCapacity(2),142);next();assert(!s.sites[2].units[0].busStop);assert.equal(reserveCapacity(2),285);s=init()
 let unit=s.sites[2].units[0]
 changeSwitch(2,1,1);assert(!unit.isolated)
-changeSwitch(2,1,0);assert.equal(incidentLoss(),103)
+changeSwitch(2,1,0);assert.equal(incidentLoss(),45)
 changeSwitch(2,1,1);changeSwitch(2,1,0);assert(unit.open)
 changeSwitch(2,1,2);assert.equal(busOf(unit),2)
 changeSwitch(2,1,1);changeSwitch(2,1,0);assert.equal(incidentLoss(),0)
@@ -322,5 +322,41 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  let old=copy(s);delete old.towns;delete old.streak;delete old.vendor
  s=expand(old);assert.equal(economy(),100);assert.equal(s.vendor,0);lostCases();assert.equal(economy(),100)
  console.log('Construction limits, long-term renewal, regional demand and factory decisions passed')
+}
+{
+ s=init();tab=4;zone='';dispatch=null
+ let initialOps=current()
+ assert.equal(initialOps.days.length,48);assert.equal(initialOps.weights.join(),'21,10')
+ assert.equal(dayWeights(13).reduce((a,b)=>a+b),29)
+ assert.equal(initialOps.energy,0)
+ let snapshot=JSON.stringify(s)
+ connectionStudy(0);assert(sheet.innerHTML.includes('単一故障時の最小余力'))
+ compareStops(2,1,false);assert(sheet.innerHTML.includes('点検で増える不足電力量'))
+ compareStops(0,0,true);assert(sheet.innerHTML.includes('出力抑制'))
+ assert.equal(JSON.stringify(s),snapshot)
+ for(let action of [()=>review(0),()=>operationReport(),()=>compareStops(2,1,false),()=>connectionStudy(2),()=>timeDialog(),()=>selectTime(19,true)]){
+  action();for(let m of sheet.innerHTML.matchAll(/on(?:click|change|input)="([^"]+)"/g))new Function(m[1])
+  assert(!sheet.innerHTML.includes('NaN'))
+ }
+ assert.equal(current().now.h,19);assert(current().now.weekend)
+ let k=s.apps.length;s.apps.push({i:2,w:40,profile:3,state:2,name:'工場'})
+ failAsset(inventory().find(a=>a.i===2&&!a.line))
+ let before=current().energy
+ toggleDR(k);let after=current()
+ assert(after.energy<before);assert.equal(before-after.energy,after.adjusted)
+ assert(after.days.slice(0,24).filter(d=>d.dr).length<=3)
+ assert(after.days.slice(24).filter(d=>d.dr).length<=3)
+ assert(after.days.every(d=>d.dr<=6))
+ for(let d of after.days)for(let j=0;j<s.edges.length;j++)assert(Math.abs(d.flow[j])<=circuitCap(s.edges[j]))
+ next();assert.equal(s.energyLog[0].energy,after.energy);assert.equal(s.energyLog[0].adjusted,after.adjusted)
+ assert.equal(s.reliability.mwh,after.energy)
+ s=init();s.apps.push({i:3,w:-1200,profile:12,state:2})
+ let pv=current()
+ assert(pv.curtailed>0);assert.equal(pv.energy,0);assert.equal(pv.days[0].cut,0)
+ next();assert.equal(s.streak,1);assert.equal(s.energyLog[0].curtailed,pv.curtailed)
+ s=init();s.sites[2].units[0].inspection=3
+ let futureMonth=projectMonth(3);assert(futureMonth.sites[2].units[0].off)
+ assert(!s.sites[2].units[0].off)
+ console.log('Hourly dispatch, calendar, DR, energy accounting, curtailment, outages and connection review passed')
 }
 `,context)
