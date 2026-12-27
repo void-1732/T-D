@@ -435,4 +435,43 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  renewalPlan();check16();renewalDialog();check16()
  console.log('Office and site contractors, live estimates, migrations, reservation and job transfers passed')
 }
+{
+ s=init();zone='';tab=3;workTab=0
+ function ui17(){
+  for(let a of (sheet.innerHTML+page.innerHTML+quote.innerHTML).matchAll(/on(?:click|change|input)="([^"]+)"/g)) new Function(a[1].replaceAll('&quot;','"'))
+ }
+ assert.equal(firms().length,19)
+ for(let area of Object.keys(areas)){
+  let i=s.sites.findIndex(v=>v.n&&v.area===area)
+  let ids=firms().flatMap((v,k)=>v.area===area?[k]:[])
+  assert.equal(ids.length,2)
+  assert.equal(firms().filter((_,k)=>serves(k,i)).length,5)
+  let b=s.sites.findIndex(v=>v.n&&v.area!==area)
+  for(let id of ids){
+   assert(!serves(id,b));assert(!serves(id,i,b))
+   assert(crewIssue([{i,b,kind:1,vendor:id}]).includes('地域をまたぐ'))
+   setVendor(b,0,id);assert.equal(vendorFor(b,0),0)
+   setVendor(-1,0,id);assert.equal(s.vendor,0)
+   assert(!vendorOptions(0,'',i,b).includes(firms()[id].name))
+  }
+  companyArea=area;assert.equal((companyList().match(/限定/g)||[]).length,2)
+  assert.equal(vendorMonths(18,ids[0],0),16);assert.equal(vendorMonths(42,ids[1],1),36)
+ }
+ let local=firms().findIndex(f=>f.area===s.sites[2].area),away=firms().findIndex(f=>f.area&&f.area!==s.sites[2].area)
+ for(let [id,v] of Object.entries({bankCount:1,sizeChoice:150,circuitsChoice:1,cableChoice:0,wireType:0}))document.getElementById(id).value=String(v)
+ fromSite.value='2';toSite.value='6';build(0,2);ui17()
+ assert(quote.innerHTML.includes(firms()[local].name));assert(!quote.innerHTML.includes(firms()[away].name))
+ pickQuote(local);assert.equal(draft.end,16);order();assert.equal(s.jobs[0].vendor,local)
+ transferJob(0,away);assert.equal(s.jobs[0].vendor,local)
+ workQuery=firms()[local].name;assert(jobsView().includes(s.jobs[0].title));workQuery='該当なし';assert(jobsView().includes('絞り込みを解除'))
+ for(let i=0;i<4;i++){workPage(i);ui17()}
+ queueUnit(2,fiscal()+1);changeReservation(0,away);assert.equal(s.business.queue[0].vendor,local)
+ s=expand(JSON.parse(localStorage.getItem(key)));assert.equal(s.jobs[0].vendor,local)
+ s=init();workPage(0);setVendor(2,1,local+1);build(1,2,6)
+ assert(!draft.valid);assert(quote.innerHTML.includes('地域をまたぐ'));order();assert.equal(s.jobs.length,0)
+ pickQuote(2);assert(draft.valid);order();assert.equal(s.jobs[0].vendor,2)
+ transferJob(0,local+1);assert.equal(s.jobs[0].vendor,2)
+ assert.equal(companyList().includes('播磨みらい電設'),true)
+ console.log('Regional vendors, both-end checks, comparisons, job search, reservations and transfers passed')
+}
 `,context)
