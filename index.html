@@ -328,7 +328,7 @@ function pickSheet(d){
  render()
 }
 function setReading(v){reading=v;zone='';district=0;mode=0;focusId=-1;layer=0;cx=235;cy=280;zoom=1;render()}
-function controls(){return '<div class="layers switch">'+btn('運営', 'setReading(false)',reading?'':'sel')+btn('公表値を参照','setReading(true)',reading?'sel':'')+btn('豊岡・但馬','openTajima()',district===10?'sel':'')+'</div>'}
+function controls(){return '<div class="layers switch">'+btn('運営', 'setReading(false)',reading?'':'sel')+btn('公表値を参照','setReading(true)',reading?'sel':'')+'</div>'}
 function refLayer(){
  return '<div class="layers">'+btn('出力制御の可能性','mode=0;render()',!mode?'sel':'')+btn('電圧で色分け','mode=1;render()',mode?'sel':'')+'</div>'+(!mode?'<div class="legend">🔵 有の記載あり　⚪ 記載なし　● 灰色は未確認<br>一覧の区分を表示。複数の変圧器群は「有」を優先。公式図の色とは異なる場合があります。</div>':'')
 }
@@ -1847,7 +1847,7 @@ if(tab===1)h=applications()
 if(tab===2)h=assets()
 if(tab===3)h=workBoard()
 if(tab===4)h=accounts()
-page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v18 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===3&&typeof document!=='undefined'){let el=document.getElementById('jobQuery');if(el)el.value=workQuery}if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
+page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v18.1 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===3&&typeof document!=='undefined'){let el=document.getElementById('jobQuery');if(el)el.value=workQuery}if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
 function resetGame(){if(confirm('この端末の進行を消去し、初期状態に戻しますか？')){s=init();hour=12;holiday=false;loadMode=false;reading=false;district=0;queueView=0;workTab=0;assetType=0;workArea=companyArea=workQuery=assetText=zone='';layer=0;zoom=1;cx=235;cy=280;focusId=-1;go(0)}}
 // 申請と、既存の予約・工事を同じ時系列で評価する。
 function newCase(){

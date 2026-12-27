@@ -33,6 +33,16 @@ s=init();assert.equal(s.sites.filter(v=>v.n).length,1412);assert.equal(s.edges.l
 assert.equal(s.sites.filter(v=>v.kv===77&&v.n).length,803)
 let fake={}, documentStub={getElementById(k){return fake[k]??={}}}
 globalThis.document=documentStub
+{
+ go(0)
+ assert.equal((controls().match(/<button/g)||[]).length,2)
+ assert(page.innerHTML.includes('運営')&&page.innerHTML.includes('公表値を参照'))
+ assert(!page.innerHTML.includes('豊岡・但馬'))
+ setReading(true);assert(!controls().includes('openTajima'))
+ pickSheet(10);assert(page.innerHTML.includes('豊岡・但馬　地域図10'))
+ setReading(false);openToyooka();assert(sheet.innerHTML.includes('openTajima()'))
+ sheet.close();go(0)
+}
 go(2);assert(fake.assetHits.innerHTML.includes('続きを表示'))
 assetType=1;assetText='西播線';assetList();assert(fake.assetHits.innerHTML.includes('西播線'))
 assetType=0;assetText=''
