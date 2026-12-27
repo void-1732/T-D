@@ -529,4 +529,46 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  let j=s.sites.findIndex(x=>x.code==='北FH');locate(j);assert.equal(layer,22);assert.equal(zone,'北')
  console.log('Regional 33/22 kV, migration, transformer equipment, CUB commissioning and secondary connections passed')
 }
+{
+ function fresh19(){
+  s=init();tab=1;queueView=0;dispatch=null
+  s.apps[0].w=100;return s.apps[0]
+ }
+ function handlers19(){
+  for(let m of sheet.innerHTML.matchAll(/on(?:click|input|change)="([^"]+)"/g))new Function(m[1].replaceAll('&quot;','"'))
+  assert(!sheet.innerHTML.includes('NaN'))
+ }
+ let a=fresh19(),t=s.towns[s.sites[2].area],econ=t.index,bonus=impact(a)
+ assert.equal(firstLimit(a),40)
+ review(0);handlers19()
+ for(let txt of ['全量受け入れ','先行接続','接続先変更','需要調整条件付き契約','接続延期','申請拒否'])assert(sheet.innerHTML.includes(txt))
+ for(let mode of [0,1,2]){dealPanel(0,mode);handlers19()}
+ movePanel(0);handlers19();delayPanel(0);handlers19();rejectPanel(0);handlers19()
+ let base=study().load[2],n=s.apps.length
+ contract(0,true,41);assert.equal(s.jobs.length,0)
+ document.getElementById('earlyMW').value='40';document.getElementById('earlyDR').checked=true
+ confirmDeal(0,1,true);assert(partial(a));assert(a.drRequired)
+ assert.equal(s.apps.length,n);assert.equal(s.jobs.length,1)
+ assert.equal(study().load[2],base+100);assert.equal(study(s,null,false).load[2],base+40)
+ assert.equal(ledger().added,40);assert(Math.abs(t.index-econ-bonus*.4)<1e-8)
+ let before=sample(s,5,false);assert.equal(before.net[2]-sample(init(),5,false).net[2],40)
+ assert.equal(liveMW(projectMonth(17).apps[0]),40);assert.equal(liveMW(projectMonth(18).apps[0]),100)
+ s=expand(JSON.parse(localStorage.getItem(key)));a=s.apps[0]
+ assert.equal(liveMW(a),40);assert.equal(firstLimit({...a,state:0}),0)
+ review(0);assert(sheet.innerHTML.includes('60 MW'));toggleDR(0);assert(a.dr)
+ for(let m=0;m<17;m++)next()
+ assert.equal(liveMW(a),40);next();assert.equal(liveMW(a),100);assert.equal(a.connected,18)
+ assert.equal(ledger().added,60);assert.equal(study().load[2],baseLoad(s,s.sites[2])+100)
+ assert.equal(s.jobs.filter(x=>x.caseId===0).length,0)
+ a=fresh19();a.w=40;confirmDeal(0,2,false);assert.equal(a.state,2);assert(a.dr&&a.drRequired)
+ s.sites[2].units[0].off=true
+ let withDR=operations(s);assert(withDR.adjusted>0)
+ a.dr=false;assert(operations(s).energy>withDR.energy)
+ a=fresh19();let alt=optionsFor(a,s.sites[2].area).find(x=>x.space>=100&&study(s,{...a,i:x.i}).ok)
+ assert(alt);moveCase(0,alt.i);assert.equal(a.i,alt.i);assert.equal(a.state,0);confirmDeal(0,0,false);assert.equal(a.state,2)
+ a=fresh19();a.w=20;s.talkSeed=1732;delayCase(0,3);assert.equal(a.due,21);assert.equal(a.i,2);sign(0);assert.equal(a.state,1);next();next();assert.equal(a.state,1);next();assert.equal(a.state,2)
+ a=fresh19();s.talkSeed=0;delayCase(0,12);assert.notEqual(s.sites[a.i].area,s.sites[2].area);assert.equal(s.towns[s.sites[2].area].lost,1)
+ a=fresh19();t=s.towns[s.sites[2].area];rejectCase(0);rejectCase(0);assert.equal(t.lost,1);assert(t.index<100);assert.equal(a.state,3)
+ console.log('Negotiations, partial supply 40+60, completion, DR, relocation, delay and rejection passed')
+}
 `,context)
