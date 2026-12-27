@@ -281,7 +281,7 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  assert.equal(s.jobs[0].end,15)
  assert.equal(s.jobs[0].people,4)
  assert(crewIssue([{vendor:1,people:16}]).includes('施工員'))
- assert(crewIssue([{vendor:0,people:24},{vendor:2,people:18},{vendor:1,people:4}]).includes('監督員'))
+ assert(crewIssue([{vendor:1,people:3},{vendor:1,people:3},{vendor:1,people:3}]).includes('監督員'))
  assert.equal(crewIssue([{vendor:0,people:24}]),'')
  assert.equal(staffJob({kind:1,end:42},2).end,34)
  for(let m=0;m<15;m++)next()
@@ -592,5 +592,46 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  for(let m=1;m<=24;m++){next();if(m===17)assert(unit.workStop);if(m===18)assert.equal(condition(unit),100);if(m===23)assert(wire.workStop)}
  assert.equal(age(wire.born),0);assert.equal(age(unit.born),0);assert.equal(wire.c,lc);assert.equal(s.sites[u.i].c,cap);assert(!wire.workStop&&!unit.workStop)
  console.log('Aging dashboard, filtering, status, outages, commissioning and duplicate guards passed')
+}
+{
+ let mem={};globalThis.confirm=()=>true
+ localStorage.setItem=(k,v)=>mem[k]=v;localStorage.getItem=k=>mem[k]??null
+ let fake={};globalThis.document={getElementById(k){return fake[k]??={}}}
+ s=init();s.cash=707;stored=true;tab=0;zone='';reading=false;render();chooseBranch()
+ assert(sheet.innerHTML.includes('大阪北'))
+ for(let [n,k] of Object.keys(branches).entries()){
+  beginOffice(n)
+  assert.equal(s.office,k);assert.equal(s.apps.length,branches[k][5]);assert(s.apps.every(a=>mine(a.i)))
+  assert(mapNodes.length&&mapNodes.every(mine));assert(inventory().every(a=>mine(a.i)))
+  assert.equal(remaining(),branches[k][2]);assert.equal(managerCap(),branches[k][3])
+  assert.equal(Object.keys(s.bots).length,8);assert(!s.bots[k])
+  assert(page.innerHTML.includes('自社管理者'));assert(page.innerHTML.includes('協力会社監督員'))
+  for(let f of [officeProjects,botReport,planning,openWear,officePanel,chooseBranch]){
+   f();for(let a of sheet.innerHTML.matchAll(/on(?:click|change|input)="([^"]+)"/g))new Function(a[1].replaceAll('&quot;','"'))
+  }
+  assert(staffBoard().includes('協力会社監督員'));assert(workBoard());assert(applications());assert(accounts())
+  console.log('Regional mode',k,mapNodes.length,s.apps.length)
+ }
+ beginOffice(0)
+ let a=inventory().find(x=>!x.line&&x.grade<60),i=a.i
+ assert(crewIssue([0,1,2,0,1].map(vendor=>({i,vendor,people:3}))).includes('自社管理者'))
+ assert(crewIssue([0,0,0,0,0,0,0].map(vendor=>({i,vendor,people:3}))).includes('監督員'))
+ assert(crewIssue([{i:s.sites.findIndex(v=>v.area==='京'),vendor:0,people:3}]).includes('担当外'))
+ orderWear(i,a.id,false,0);assert.equal(s.jobs.length,1);assert.equal(crewTotals().used,1)
+ let left=remaining(),before=s.sites.filter(v=>v.area==='但').length
+ switchOffice();assert.equal(s.cash,707);assert(!s.office);switchOffice(1)
+ assert.equal(s.office,'但');assert.equal(s.sites.filter(v=>v.area==='但').length,before)
+ assert.equal(remaining(),left);assert.equal(s.jobs.length,1)
+ tab=3
+ for(let n=1;n<=24;n++){
+  next();assert(s.apps.every(a=>mine(a.i)&&!a.name.includes('undefined')))
+  if(n===1)assert.equal(remaining(),left)
+  if(n===12)assert.equal(remaining(),72)
+  for(let [k,b] of Object.entries(s.bots))assert(b.spent<=branches[k][2]&&b.jobs.length<=branches[k][3]&&b.jobs.every(j=>s.sites[j.i].area===k))
+ }
+ assert.equal(s.jobs.length,0);assert.equal(crewTotals().used,0)
+ assert(Object.values(s.bots).every(b=>b.done&&b.accepted));assert.equal(s.sequence,8)
+ assert.equal(JSON.parse(mem[key]).cash,707)
+ console.log('Regional management, isolated staffing/budget, AI, annual rollover and save slots passed')
 }
 `,context)
