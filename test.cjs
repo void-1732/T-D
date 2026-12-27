@@ -20,7 +20,7 @@ function plan(k,i,b){fromSite.value=i;toSite.value=b;build(k,i,b);assert(!quote.
 plan(0,2);assert.equal(s.cash,156);review(0);sign(0);assert.equal(s.apps[0].state,1)
 for(let j=0;j<17;j++)next();assert.equal(s.apps[0].state,1);next();assert.equal(s.apps[0].state,2)
 assert.equal(s.sites[2].c,435)
-s=JSON.parse(localStorage.getItem(key));assert.equal(study().load[2],355)
+s=JSON.parse(localStorage.getItem(key));assert.equal(study().load[2],baseLoad(s,s.sites[2])+110);assert(study().load[2]<355)
 for(let i=0;i<5;i++)go(i)
 s=init();let prior=risk();plan(1,2,6);resolveLand(0,true);for(let i=0;i<42;i++)next();assert.equal(s.edges.length,1021);assert(risk()<prior)
 plan(2,9,1);resolveLand(0,true);for(let i=0;i<72;i++)next();assert.equal(s.sites[9].d,120)
@@ -261,5 +261,66 @@ for(let n=1;n<=24;n++){
  }
 }
 console.log('Switchgear, inspections, compound disasters, migration, design choices, delay and bulk renewal passed')
+}
+{
+ s=init();zone='';tab=4
+ let major=s.apps.findIndex(a=>a.major);s.vendor=1
+ assert.equal(assess(major).finish,15)
+ contract(major,true)
+ assert.equal(s.jobs[0].vendor,1)
+ assert.equal(s.jobs[0].end,15)
+ assert.equal(s.jobs[0].people,4)
+ assert(crewIssue([{vendor:1,people:16}]).includes('施工員'))
+ assert(crewIssue([{vendor:0,people:24},{vendor:2,people:18},{vendor:1,people:4}]).includes('監督員'))
+ assert.equal(crewIssue([{vendor:0,people:24}]),'')
+ assert.equal(staffJob({kind:1,end:42},2).end,34)
+ for(let m=0;m<15;m++)next()
+ assert.equal(s.apps[major].state,2)
+ assert(!crewIssue([{vendor:1,people:16}]))
+ s=init();s.vendor=2;renewalType=2
+ let a=renewalList(2027)[0];assert(a.line)
+ bookRenewal(2027,0);assert.equal(remaining(2027),158)
+ let ref=a.x.renewRef;assert(ref)
+ assert(!renewalList(2027).some(b=>b.x===a.x))
+ s=expand(JSON.parse(localStorage.getItem(key)))
+ assert.equal(s.business.queue[0].vendor,2)
+ for(let i=0;i<3;i++)next()
+ let job=s.jobs[0];assert.equal(job.kind,7);assert.equal(job.vendor,2);assert.equal(job.end,23)
+ assert(!s.business.queue.length);assert(!s.edges[job.line].renewRef)
+ for(let i=0;i<20;i++)next()
+ assert.equal(s.edges[job.line].born,23)
+ s=init();renewalType=1;bookRenewal(2027,0)
+ let pick=inventory().find(a=>a.x.renewRef);assert(pick&&!pick.line)
+ cancelUnit(0);assert(!pick.x.renewRef);assert.equal(remaining(2027),180)
+ s=init();renewalType=0
+ for(let i=0;i<6;i++)queueUnit(i,2027)
+ let target=renewalList(2027)[0];bookRenewal(2027,0)
+ for(let i=0;i<3;i++)next()
+ assert(s.business.queue.some(p=>p.hold?.includes('施工員')))
+ changeReservation(0,1);next()
+ assert(!s.business.queue.length)
+ function experiment(mode){
+  s=init();tab=4
+  let a={i:2,w:30,profile:3,name:'試験工場',state:0,due:3,budget:0}
+  s.apps.push(a)
+  let k=s.apps.length-1
+  if(mode===2)change(s,{kind:0,i:2})
+  if(mode===0){a.state=3;lostCases();let before=economy();lostCases();assert.equal(before,economy())}
+  else{review(k);assert(sheet.innerHTML.includes('接続後の最大負荷率'));sign(k);assert.equal(a.state,2)}
+  let tight=townStatus().姫.tight
+  for(let i=0;i<36;i++)next()
+  assert(s.apps.some(a=>a.factory))
+  assert(s.towns.和.pop<100)
+  return {mode,index:+s.towns.姫.index.toFixed(2),tight,state:a.state,exits:s.towns.姫.closed,score:gradeYear(ledger())}
+ }
+ let rejected=experiment(0),loaded=experiment(1),prepared=experiment(2)
+ console.log('Test town comparison',rejected,loaded,prepared)
+ assert.equal(loaded.tight,1);assert.equal(loaded.state,6);assert(loaded.exits)
+ assert.equal(prepared.state,2);assert.equal(prepared.tight,0)
+ assert(prepared.index>rejected.index&&prepared.index>loaded.index)
+ assert.equal(gradeYear({...ledger(),net:-999}),gradeYear({...ledger(),net:999}))
+ let old=copy(s);delete old.towns;delete old.streak;delete old.vendor
+ s=expand(old);assert.equal(economy(),100);assert.equal(s.vendor,0);lostCases();assert.equal(economy(),100)
+ console.log('Construction limits, long-term renewal, regional demand and factory decisions passed')
 }
 `,context)

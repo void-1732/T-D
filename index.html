@@ -32,6 +32,8 @@ dialog select{width:100%;border:1px solid #c4d8df;margin:7px 0;font-size:16px}
 #capLimit{margin:6px 0}#forecastHits .card{background:#f5f9fa}#forecastHits button{border:1px solid #b9d5db;margin:5px 4px 0 0}
 .rail{padding:10px 12px;background:#e8f5f3;border-top:4px solid #00776f;border-radius:7px;margin-top:14px}
 .renew{display:flex;align-items:center;gap:10px;border-bottom:1px solid #d4e1e6;padding:12px 0}.renew input{width:21px;height:21px;margin:0;accent-color:#00776f}.renew span{flex:1}#renewalQuoteBox{position:sticky;bottom:0;background:white;padding:12px 0}details summary{padding:8px 0;cursor:pointer}
+.mission{background:#123c43;color:white;border-radius:18px;padding:18px;margin:12px 0}.mission small{color:#b9e3da}.mission b{font-size:21px;color:#8ff2cd}.impact{padding:12px;border-radius:12px;background:#e6f4ef;margin:10px 0}
+.trajectory{display:flex;gap:9px;align-items:flex-end;overflow-x:auto;padding:12px 2px}.trajectory div{min-width:38px;text-align:center}.trajectory i{display:block;border-radius:5px 5px 0 0;background:#a2ccc5}.trajectory div:last-child i{background:#007766}.mission .row{padding:4px 0}.mission .row span{color:#fff}
 </style>
 <header id="topbar"></header><main id="page"></main><nav id="tabs"></nav><dialog id="sheet"></dialog><div id="toast" role="status"></div>
 <script src="public-grid.js"></script><script>
@@ -136,7 +138,7 @@ function routeInfo(i,r){
 }
 
 function study(g=s,extra=null,reserve=true,loss=-1,net=null){
- let N=g.sites.length,load=g.sites.map(v=>v.d),gen=load.map(()=>0)
+ let N=g.sites.length,load=g.sites.map(v=>baseLoad(g,v)),gen=load.map(()=>0)
  let {parent}=upstream(g)
  for(let a of [...g.apps.filter(a=>a!==extra),extra])if(a&&(a===extra||a.state===2||reserve&&a.state===1))for(let i=a.i;i>=0;i=parent[i])(a.w>0?load:gen)[i]+=amount(a)
  let peaks=load.map((d,i)=>Math.max(d,gen[i])),over=peaks.map((p,i)=>Math.max(0,p-g.sites[i].c))
@@ -295,6 +297,7 @@ function save(){try{localStorage.setItem(key,JSON.stringify(s))}catch{stored=fal
 function notify(msg){toast.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>toast.textContent='',3800)}
 // ゲーム内の仮定。公開資料にない属性は設備番号と初期順で再現する。
 function prepare(g){
+ initTerritories(g)
  let out=g.sites.findIndex(v=>v.code==='AE')
  for(let v of g.sites){
   if(v.area==='若')v.area='京'
@@ -373,6 +376,7 @@ function fund(j){
  if(value>0){spend(value);j.paid+=value}
 }
 function enqueue(j){
+ staffJob(j);if(crewIssue([j]))throw Error(crewIssue([j]))
  ledger().orders+=j.cost;j.begin=s.m;j.paid=0;fund(j);s.jobs.push(j);log(j.title+' 着工')
 }
 function stage(j){
@@ -430,7 +434,7 @@ function factor(p,h,holiday,t,m){
 let hour=4,holiday=false,loadMode=false,dispatch
 function sample(g,h,weekend){
  let t=climate(g.m),f=curves.map((_,p)=>factor(p,h,weekend,t,g.m))
- let demand=g.sites.map((v,i)=>v.d*(.55*f[i%8]+.25*f[0]+.2*f[3])*t.growth),power=demand.map(()=>0)
+ let demand=g.sites.map((v,i)=>baseLoad(g,v)*(.55*f[i%8]+.25*f[0]+.2*f[3])*t.growth),power=demand.map(()=>0)
  let {parent}=upstream(g)
  // 仮想の既存電源は実在設備の出力を示さない。上位地点の基礎値は下位分込み。
  for(let i=0;i<g.sites.length;i++){
@@ -462,7 +466,7 @@ function demandPanel(){
  return '<div class="card"><div class="row"><b>代表日の需給</b>'+tag(t.sky+'　'+t.temp+'℃')+'</div><div class="layers">'+['平日','休日'].map((x,i)=>btn(x,'holiday='+!!i+';refreshTime()',holiday===!!i?'sel':'')).join('')+'</div><div class="hours">'+day.map((d,h)=>btn('<i style="height:'+Math.round(d.total/max*44)+'px"></i>'+hours[h]+'時','hour='+h+';refreshTime()',h===hour?'sel':'')).join('')+'</div>'+row('選択時刻の需要指数',Math.round(now.total/max*100)+' / 100')+row('発電指数',Math.round(now.gen/Math.max(1,...day.map(d=>d.gen))*100)+' / 100')+'<small>当日の設備負荷合計の最大を100とした試算。上位負荷を含むため地域の実需要とは異なります。発電指数も同じ方式です。既存の発電量は仮想値です。</small>'+btn(loadMode?'電圧表示に戻す':'概略図を負荷率で表示','loadMode=!loadMode;refreshTime()','wide')+'</div>'
 }
 function future(){let g=copy(s);routeCache.set(g,upstream(s));for(let j of g.jobs.slice().sort((a,b)=>a.end-b.end))change(g,j);return g}
-function income(){return 9+(banks.length-10)*.5+(originalGrid.edges.length-8)*.25+active().reduce((t,a)=>t+Math.ceil(amount(a)/65),0)-s.sites.filter(v=>v.n).length*.5-s.edges.length*.25-s.apps.filter(a=>a.state===1&&s.m>a.due).length*3}
+function income(){return 12}
 // 非公式の月次モデル。通常の設備容量・予約計算は維持し、一時停止分を別に扱う。
 function condition(x){
  let left=Math.max(0,(x.careUntil||0)-s.m)
@@ -488,14 +492,13 @@ function reserveCapacity(i){
 }
 function lineStops(){return new Set(s.edges.flatMap((e,j)=>stopped(e)?[j]:[]))}
 function incidentLoss(){
- let lines=lineStops(),sites=s.sites.flatMap((v,i)=>v.units.some(stopped)?[i]:[])
- if(!lines.size&&!sites.length)return 0
+ let lines=lineStops(),sites=s.sites.flatMap((v,i)=>v.n?[i]:[])
  let r=study(s,null,false),short=0,load=r.load.slice()
  for(let i of sites){
-  let drop=Math.max(0,Math.min(load[i],s.sites[i].c)-reserveCapacity(i))
+  let drop=Math.max(0,load[i]-reserveCapacity(i))
   short+=drop;load[i]-=drop
  }
- if(lines.size)short+=Math.max(0,study(s,null,false,lines,load).missing-study(s,null,false,-1,load).missing)
+ short+=study(s,null,false,lines,load).missing
  return short
 }
 function serviceCharge(cost){
@@ -691,14 +694,129 @@ function updateBudget(y,value){
  if(value===''||!Number.isInteger(n)||n<0||n>9999||n<b.limit-remaining(y))return notify('確保額以上、9999億円以内の整数を入力してください')
  b.limit=n;log(y+'年度の発注予算を'+n+'億円に変更');render();planning(y)
 }
+// 指数・人口・工場イベントは架空。既存需要を地域ごとに補正し、新設工場は契約負荷として一度だけ加算。
+function initTerritories(g){
+ if(!g.towns){
+  g.towns=Object.fromEntries(Object.keys(areas).map((k,i)=>[k,{pop:100,index:100,trend:[-.85,-.35,-.65,-.35,-.15,-.55,-.9,-1.1][i],lost:0,started:0,closed:0,stress:0,history:[]}]))
+  for(let a of g.apps)if(a.state>=2)a.counted=true
+  g.streak=0;g.best=0
+ }
+ g.vendor??=0;g.nextRef??=1
+ for(let j of g.jobs){j.vendor??=0;j.people??=workers(j)}
+}
+function baseLoad(g,v){
+ let town=g.towns?.[v.area]
+ return town?Math.round(v.d*(.4+.6*town.pop/100)):v.d
+}
+function economy(){return Object.values(s.towns).reduce((n,t)=>n+t.index,0)/8}
+function impact(a){
+ if(a.w<=0||a.revision||a.demo)return 0
+ return Math.min(5,(a.major?2:a.profile===3?1:.35)+Math.sqrt(a.w)/8)
+}
+function adjustTown(a,kind){
+ let t=s.towns[s.sites[a.i].area],w=impact(a)
+ if(!t||!w)return
+ let delta=kind==='open'?w:kind==='lost'?-w*.65:-w*1.3
+ t.index=Math.max(40,Math.min(180,t.index+delta))
+ if(kind==='lost')t.lost++
+ if(kind==='open'&&a.profile===3)t.started++
+ if(kind==='closed')t.closed++
+ let msg=areas[s.sites[a.i].area][0]+'　'+a.name+' '+({open:'供給開始',lost:'進出見送り',closed:'撤退'})[kind]+' ／ 地域指数 '+(delta>0?'+':'')+delta.toFixed(1)
+ t.last=msg;log(msg)
+}
+function lostCases(){
+ for(let a of s.apps)if(!a.counted&&(a.state===3||a.state===4)){
+  a.counted=true
+  if(!a.cancelled)adjustTown(a,'lost')
+ }
+}
+function townStatus(){
+ let r=study(s,null,false),zones=Object.fromEntries(Object.keys(areas).map(k=>[k,{peak:0,tight:0,at:-1,sites:[],mw:0}]))
+ s.sites.forEach((v,i)=>{
+  if(!v.n)return
+  let z=zones[v.area],ratio=r.load[i]/Math.max(1,reserveCapacity(i))
+  if(ratio>z.peak){z.peak=ratio;z.at=i}
+  if(ratio>=.9){z.tight++;z.sites.push({i,ratio})}
+  z.mw+=baseLoad(s,v)
+ })
+ for(let a of active())if(a.w>0)zones[s.sites[a.i].area].mw+=a.w
+ return zones
+}
+function tightCount(z){return Object.values(z).reduce((n,x)=>n+x.tight,0)}
+function retirePlant(a){
+ if(!a||a.state!==2)return
+ a.state=6;a.answer='工場撤退　'+date(s.m);a.closedAt=s.m
+ for(let b of s.apps)if(b.parent===s.apps.indexOf(a)&&b.state<2){b.state=3;b.cancelled=true;b.answer='撤退により取下げ'}
+ adjustTown(a,'closed')
+}
+function regionalMonth(b){
+ let zones=townStatus(),down=incidentLoss()>0
+ s.streak=down?0:s.streak+1;s.best=Math.max(s.best,s.streak)
+ if(tightCount(zones))b.tight=(b.tight||0)+1
+ for(let [k,t] of Object.entries(s.towns)){
+  let z=zones[k],pressure=z.tight>0
+  t.stress=pressure?t.stress+1:0
+  let factories=active().filter(a=>a.profile===3&&!a.demo&&s.sites[a.i].area===k)
+  let annual=t.trend+Math.max(-1.5,Math.min(1.6,(t.index-100)*.075))+Math.min(.7,factories.length*.12)
+  t.pop=Math.max(60,Math.min(108,t.pop+annual/12))
+  t.index=Math.max(40,Math.min(180,t.index+t.trend/36+Math.min(.08,.018*factories.length)-(pressure?.055:0)-(down&&z.peak>1?.4:0)))
+  let candidate=factories.find(a=>!s.apps.some(p=>p.parent===s.apps.indexOf(a)&&p.state===1)&&s.m-(a.connected||0)>=36&&(t.stress>=12||t.index<92))
+  if(candidate)retirePlant(candidate)
+  if(s.m%12===0)t.history=[...t.history,+t.index.toFixed(1)].slice(-10)
+ }
+ b.economy=economy();b.weak=Object.values(s.towns).filter(t=>t.index<95).length
+}
+function factoryCase(){
+ let k=Object.keys(areas)[(s.m/6-1)%8],t=s.towns[k]
+ let options=s.sites.flatMap((v,i)=>v.area===k&&v.n&&v.c>=60&&v.kv<=275?[i]:[])
+ if(!options.length)return
+ let i=options[(s.m*19+7)%options.length],v=s.sites[i]
+ let w=Math.min(180,Math.max(20,Math.round(v.c*(.22+.12*t.index/100))))
+ let a={i,w,profile:3,name:areas[k][0]+' '+['精密機器','食品加工','電池','電子部品'][(s.m/6-1)%4]+'工場',due:s.m+30,received:s.m,state:0,budget:18,factory:true}
+ s.apps.push(a);log(a.name+' 進出申請 '+w+' MW')
+}
+function impactView(a,p){
+ if(!p||a.w<=0||a.revision)return ''
+ let r=p.plan.length?p.after:p.check,site=a.i,g=future()
+ for(let j of p.plan)change(g,j)
+ let {parent}=upstream(g),worst=0
+ for(let i=a.i;i>=0;i=parent[i]){
+  let ratio=r.load[i]/Math.max(1,g.sites[i].c)
+  if(ratio>worst){worst=ratio;site=i}
+ }
+ let w=impact(a)
+ return '<div class="impact">'+row('接続後の最大負荷率',tag((100*worst).toFixed(1)+' %',worst>=.9?'warn':''))+row(name(site)+' ／ 完工後の需要',r.load[site]+' / '+g.sites[site].c+' MW')+
+ (w?row(areas[s.sites[a.i].area][0]+'の地域指数','接続 ＋'+w.toFixed(1)+'　見送り −'+(w*.65).toFixed(1)):'')+
+ '<small>'+(worst>=.9?'90%以上で逼迫。先行増設や容量の再協議を検討してください。':'予約分と審査中の増設案を含む試算。')+'</small></div>'
+}
+function trendChart(t){
+ let data=[...t.history,t.index]
+ return card(row('過去の年末値と現在',t.index.toFixed(1))+'<div class="trajectory">'+data.map((x,i)=>'<div><small>'+x.toFixed(1)+'</small><i style="height:'+Math.max(4,Math.min(70,35+(x-100)*2))+'px"></i><small>'+(i===data.length-1?'現在':2027+Math.floor(s.m/12)-t.history.length+i)+'</small></div>').join('')+'</div><small>100を基準にした指数。地域や工場はゲーム内の設定です。</small>')
+}
+function regionView(k){
+ let z=townStatus()[k],t=s.towns[k]
+ modal(areas[k][0]+' ／ 供給計画',row('地域経済指数',t.index.toFixed(2))+row('人口指数',t.pop.toFixed(2))+row('人口の基準変化',t.trend+' ポイント／年')+row('地域需要の目安',z.mw+' MW')+row('進出工場 ／ 撤退',t.started+' ／ '+t.closed+' 件')+row('接続見送り',t.lost+' 件')+row('連続逼迫',t.stress+'か月')+(t.last?card(t.last):'')+title('地域経済の推移')+trendChart(t)+title('負荷率90%以上の設備')+(z.sites.sort((a,b)=>b.ratio-a.ratio).map(a=>btn(row(label(a.i),(100*a.ratio).toFixed(1)+' % ›'),'site('+a.i+')','card')).join('')||card('現在、逼迫している設備はありません'))+title('地域の申請')+(pending().filter(a=>s.sites[a.i].area===k).map(appCard).join('')||card('未回答の申請はありません'))+btn('地域の概略図へ',"go(0);region('"+k+"')",'wide'))
+}
+function regionalBoard(){
+ let zones=townStatus(),t=tightCount(zones)
+ return '<div class="mission"><small>安定供給と地域の成長</small>'+row('連続供給',s.streak+' か月')+row('地域経済指数',economy().toFixed(2))+row('逼迫設備',t+' 件')+'<small>最長 '+s.best+'か月 ／ 当年度 '+gradeYear(ledger())+'</small></div>'+title('地域別の状況')+'<small>人口・経済は開始時を100とするゲーム内指数。需要が使用可能容量の90%以上で逼迫します。</small>'+
+ Object.entries(s.towns).map(([k,v])=>{
+ let z=zones[k]
+ return btn(row(areas[k][0],tag(v.index<95?'衰退傾向':z.tight?'逼迫 '+z.tight+'件':v.index>=101?'成長中':'安定',v.index<95||z.tight?'warn':''))+
+ row('人口 '+v.pop.toFixed(1)+'　経済 '+v.index.toFixed(1),'最大 '+(z.peak*100).toFixed(1)+' % ›')+bar(z.peak*100),'regionView(\''+k+'\')','card')
+ }).join('')+'<details><summary>地域への影響と評価の仕組み</summary><p>人口は地域ごとに変化し、基礎需要の60%に反映します。需要の接続で経済指数が上がり、辞退・失効や供給逼迫が続くと下がります。半年ごとに工場の進出申請があります。操業3年以降に12か月連続で地域が逼迫するか指数が92を下回ると、対象工場が撤退します。供給余力を回復すると連続逼迫はリセットされます。需要の目安は各設備の基礎需要と接続済み需要を合算した参考値です。</p></details>'
+}
+
 function gradeYear(b){
  if(!b.months)return '集計前'
- let safe=Math.round(40*(1-b.down/b.months)),service=Math.round(25*(1-b.late/b.months))
- let points=safe+service+(b.net>=0?20:0)+Math.min(15,Math.floor(b.added/10))
+ let safe=Math.round(50*(1-b.down/b.months)),headroom=Math.round(20*(1-(b.tight||0)/b.months))
+ let growth=Math.max(0,Math.min(30,Math.round(15+((b.economy??100)-100)*4-(b.weak||0)*2)))
+ let points=safe+headroom+growth
  return (points>=90?'S':points>=80?'A':points>=65?'B':'C')+'　'+points+'点'
 }
 function closeMonth(op){
  let y=fiscal(s.m-1),b=ledger(y)
+ lostCases();regionalMonth(b)
  b.months++;b.net+=op-(s.repair||0)
  if(s.apps.some(a=>a.state===1&&a.due<s.m-1))b.late++
 
@@ -714,32 +832,99 @@ function addMajor(g){
  g.apps.push({i,w,profile:[4,3,2,3][seq%4],name:v.name+' '+names[seq%4],major:true,received:g.m,due:g.m+48,state:0,budget:48})
 }
 function queueUnit(i,y){
- let v=s.sites[i],cost=priceOf(0,v),n=s.business.queue.filter(p=>p.i===i).length,g=future()
+ let v=s.sites[i],cost=priceOf(0,v),n=s.business.queue.filter(p=>!p.ref&&p.i===i).length,g=future()
  if(!v.n||!g.sites[i].n||y>fiscal()+10||n+g.sites[i].n>=v.slots||remaining(y)<cost||y<=fiscal())return notify('年度枠または空き区画を確認してください')
- s.business.queue.push({i,year:y,cost});s.business.queue.sort((a,b)=>a.year-b.year)
+ s.business.queue.push({i,year:y,cost,vendor:s.vendor});s.business.queue.sort((a,b)=>a.year-b.year)
  log(y+'年度に'+name(i)+'の変圧器増設を予約');render();planning(y)
 }
 function cancelUnit(idx){
- let [p]=s.business.queue.splice(idx,1)
- if(p){log(name(p.i)+'の増設予約を解除');render();planning(Math.max(fiscal(),p.year))}
+ let p=s.business.queue[idx]
+ if(p){unbook(p);log((p.title||name(p.i))+' 予約解除');render();planning(Math.max(fiscal(),p.year))}
+}
+// 架空の施工会社と共通監督枠。各工事は着工から完工まで同じ人員を占有する。
+function firms(){return [{name:'青葉総合工事',cap:24,kind:'標準工期'},{name:'千里変電工業',cap:16,kind:'変電設備の工期 −20%'},{name:'瀬戸架線工事',cap:18,kind:'送電設備の工期 −20%'}]}
+function workers(j){return j.kind===0?4*(j.n||1):j.kind===1?6*(j.circuits||1):[0,0,12,6,4,3,6,6][j.kind]}
+function lineJob(j){return [1,6,7].includes(j.kind)}
+function staffJob(j,id=s.vendor){
+ if(j.vendor!=null)return j
+ j.vendor=id;j.people=workers(j)
+ let fast=id===(lineJob(j)?2:1)
+ if(fast)j.end=s.m+Math.ceil(.8*(j.end-s.m))
+ return j
+}
+function crewIssue(group){
+ let all=s.jobs.concat(group)
+ for(let [k,f] of firms().entries()){
+  let count=all.filter(j=>(j.vendor??s.vendor)===k).reduce((t,j)=>t+(j.people||workers(j)),0)
+  if(count>f.cap)return f.name+'の施工員が'+(count-f.cap)+'人不足'
+ }
+ let slots=all.reduce((t,j)=>t+Math.ceil((j.people||workers(j))/6),0)
+ return slots>8?'自社の監督員が'+(slots-8)+'人不足':''
+}
+function contractorPick(action){
+ let f=firms()
+ return '<label>施工会社<select aria-label="施工会社" onchange="s.vendor=+this.value;save();'+action+'">'+f.map((v,k)=>{
+ let used=s.jobs.filter(j=>j.vendor===k).reduce((a,j)=>a+j.people,0)
+ return '<option value="'+k+'" '+(s.vendor===k?'selected':'')+'>'+v.name+'　空き'+Math.max(0,v.cap-used)+'人</option>'
+ }).join('')+'</select></label><small>'+f[s.vendor].kind+' ／ 自社監督員 残り'+Math.max(0,8-s.jobs.reduce((a,j)=>a+Math.ceil(j.people/6),0))+'人。選択は次回以降の発注にも適用されます。</small>'
+}
+function staffBoard(){
+ return title('施工体制')+card(contractorPick('render()')+firms().map((v,k)=>{
+ let jobs=s.jobs.filter(j=>j.vendor===k),used=jobs.reduce((a,j)=>a+j.people,0)
+ return row(v.name,used+' / '+v.cap+' 人')+bar(100*used/v.cap)+'<small>'+v.kind+(jobs.length?' ／ 次の完工 '+date(Math.min(...jobs.map(j=>j.end))):'')+'</small>'
+ }).join('')+'<p>監督員は施工員6人ごとに1人、工事ごとに切り上げます。完工時に人員が戻ります。</p>')
+}
+let renewalType=0
+function renewalPlan(y=fiscal()+1){
+ let list=renewalList(y),options=Array.from({length:10},(_,i)=>fiscal()+i+1).map(t=>'<option value="'+t+'" '+(t===y?'selected':'')+'>'+t+'年度　残り'+remaining(t)+'億円</option>').join('')
+ modal('長期更新計画','<label>更新工事の着工年度<select id="renewYear" onchange="renewalPlan(+this.value)">'+options+'</select></label>'+contractorPick('renewalPlan('+y+')')+'<div class="layers">'+['全設備','変圧器','送電線'].map((t,i)=>btn(t,'renewalType='+i+';renewalPlan('+y+')',renewalType===i?'sel':'')).join('')+'<p>年度初めの予測健全度が60以下の設備を低い順に12件表示。'+(zone?areas[zone][0]:'関西全域')+' ／ 予算を予約し、人員は着工時に確保します。</p>'+list.map((a,k)=>card(row(a.title,a.projected+' / 100')+row('現在の健全度',a.grade+' / 100')+btn(renewalJob(a).cost+'億円で予約','bookRenewal('+y+','+k+')','wide',remaining(y)<renewalJob(a).cost))).join('')+title('予約した更新工事')+plannedRenewals())
+}
+function changeReservation(i,k){
+ let p=s.business.queue[i];if(!p||!firms()[k])return
+ p.vendor=k;delete p.hold;render();renewalPlan(Math.max(fiscal()+1,p.year))
+}
+function plannedRenewals(){
+ return s.business.queue.map((p,i)=>p.ref?card(row(p.title,p.year+'年度')+row(firms()[p.vendor].name,p.cost+' 億円')+'<select aria-label="予約の施工会社" onchange="changeReservation('+i+',+this.value)">'+firms().map((f,k)=>'<option value="'+k+'" '+(p.vendor===k?'selected':'')+'>'+f.name+'</option>').join('')+'</select>'+(p.hold?tag(p.hold,'warn'):'')+btn('予約解除','cancelUnit('+i+')')):'').join('')||card('更新予約はありません')
+}
+function bookRenewal(y,k){
+ let a=renewalList(y)[k]
+ if(!a||y<=fiscal()||y>fiscal()+10)return
+ let job=renewalJob(a)
+ if(remaining(y)<job.cost)return
+ let ref=s.nextRef++
+ a.x.renewRef=ref
+ s.business.queue.push({ref,year:y,i:a.i,cost:job.cost,title:job.title,vendor:s.vendor})
+ s.business.queue.sort((a,b)=>a.year-b.year)
+ log(y+'年度 '+job.title+' 予約');render();renewalPlan(y)
+}
+function unbook(p){
+ s.business.queue.splice(s.business.queue.indexOf(p),1)
+ if(p.ref){
+  let x=inventory().find(a=>a.x.renewRef===p.ref)?.x
+  if(x)delete x.renewRef
+ }
 }
 function runQueue(){
  for(let p of s.business.queue.slice()){
   if(p.year>fiscal())continue
-  let v=s.sites[p.i],g=future()
-  let reason=!v.n||!g.sites[p.i].n?'廃止済み・廃止予定':g.sites[p.i].n>=v.slots?'空き区画なし':s.jobs.some(j=>j.kind===3)?'廃止工事中':available()<p.cost?'資金不足':''
-  if(reason&&p.year===fiscal()){p.hold=reason;continue}
-  s.business.queue.splice(s.business.queue.indexOf(p),1)
-  if(p.year!==fiscal()){log(name(p.i)+' 増設予約は年度末で失効');continue}
-  enqueue({i:p.i,kind:0,cost:p.cost,end:s.m+duration(0,v),title:label(p.i)+' 計画増設'})
+  let title=p.title||name(p.i)+' 増設'
+  if(p.year<fiscal()){unbook(p);log(title+' 年度末で失効');continue}
+  let v=s.sites[p.i],a=p.ref&&inventory().find(a=>a.x.renewRef===p.ref)
+  if(!v.n||p.ref&&!a){unbook(p);log(title+' 対象廃止で取消');continue}
+  let j=staffJob(a?renewalJob(a):{i:p.i,kind:0,cost:p.cost,end:s.m+duration(0,v),title:label(p.i)+' 計画増設'},p.vendor??0)
+  let reason=s.jobs.some(t=>t.kind===3)?'廃止工事中':a&&(stopped(a.x)||busyAsset(a)||a.x.inspection)?'停止・工事中':!a&&future().sites[p.i].n>=v.slots?'空き区画なし':available()<p.cost?'資金不足':crewIssue([j])
+  if(reason){if(reason!==p.hold)log(title+' 着工保留 ／ '+reason);p.hold=reason;continue}
+  unbook(p);enqueue(j)
  }
 }
+
 function outlook(years,rate,include){
  let g=copy(s),m=s.m+12*years
  for(let j of g.jobs.sort((a,b)=>a.end-b.end))if(j.end<=m)change(g,j)
  for(let p of s.business.queue){
+  if(p.ref)continue
   let v=g.sites[p.i]
-  if(v.n&&v.n<v.slots&&Math.max(s.m,yearStart(p.year))+duration(0,v)<=m)addUnit(v,m)
+  if(v.n&&v.n<v.slots&&Math.max(s.m,yearStart(p.year))+Math.ceil(duration(0,v)*(p.vendor===1?.8:1))<=m)addUnit(v,m)
  }
  for(let v of g.sites)v.d=Math.ceil(v.d*(1+rate/100)**years)
  for(let a of g.apps){
@@ -768,12 +953,12 @@ function planning(y=fiscal(),years=5,rate=1,include=true){
  projectionRows=rows
  projection+='<input type="search" placeholder="変電所名で絞り込み（不足順に5件）" oninput="matchForecast(this.value,'+y+')"><div id="forecastHits">'+rows.slice(0,5).map(a=>projectedCard(a,y)).join('')+'</div>'
  let opts=s.sites.flatMap((v,i)=>v.n?['<option value="'+i+'">'+label(i)+'　'+priceOf(0,v)+'億円</option>']:[]).join('')
- let list=title('長期設備投資計画')+(y>fiscal()?'<select id="planPoint" aria-label="増設地点">'+opts+'</select>'+btn(y+'年度に変圧器1台を予約','queueUnit(+document.getElementById(\'planPoint\').value,'+y+')','primary'):'<p>上で翌年度以降を選ぶと増設を予約できます。</p>')+'<small>年度初めに自動発注。資金や区画が不足すると毎月再判定し、年度末に失効します。</small>'+q.map((p,i)=>card(row(p.year+'年度　'+name(p.i),p.cost+' 億円')+(p.hold?tag(p.hold,'warn'):'')+btn('予約を解除','cancelUnit('+i+')','bad'))).join('')
- let results=title('経営評価')+Object.keys(s.business.years).filter(t=>+t<=fiscal()).reverse().slice(0,5).map(t=>{let a=ledger(+t);return card(row(t+'年度　'+a.months+'か月',gradeYear(a))+row('停電 ／ 遅延',a.down+' ／ '+a.late+' か月')+row('接続実績',a.added+' MW')+row('保全等控除後の営業収支',a.net+' 億円'))}).join('')+'<small>無停電月の割合40点、遅延なしの月の割合25点、営業黒字または収支均衡20点、新規接続10 MWごとに1点（最大15点）。</small>'
- modal('経営計画　／　10年',top+list+projection+results);sheet.scrollTop=scroll
+ let list=title('長期設備投資計画')+btn('変圧器・送電線の長期更新計画','renewalPlan()','wide')+contractorPick('')+(y>fiscal()?'<select id="planPoint" aria-label="増設地点">'+opts+'</select>'+btn(y+'年度に変圧器1台を予約','queueUnit(+document.getElementById(\'planPoint\').value,'+y+')','primary'):'<p>上で翌年度以降を選ぶと増設を予約できます。</p>')+'<small>年度初めに自動発注。資金や区画が不足すると毎月再判定し、年度末に失効します。</small>'+q.map((p,i)=>card(row(p.year+'年度　'+(p.title||name(p.i)+' 増設'),p.cost+' 億円')+(p.hold?tag(p.hold,'warn'):'')+btn('予約を解除','cancelUnit('+i+')','bad'))).join('')
+ let results=title('供給と成長の評価')+Object.keys(s.business.years).filter(t=>+t<=fiscal()).reverse().slice(0,5).map(t=>{let a=ledger(+t);return card(row(t+'年度　'+a.months+'か月',gradeYear(a))+row('停電 ／ 遅延',a.down+' ／ '+a.late+' か月')+row('接続実績',a.added+' MW')+row('逼迫月 ／ 地域経済',(a.tight||0)+'か月 ／ '+(a.economy?.toFixed(2)??'未集計')))}).join('')+'<small>無停電月の割合50点、逼迫のない月の割合20点。地域経済は15点を基準に平均指数が1上がるごとに4点加算、1下がるごとに4点減算。95未満の地域ごとに2点減算し、0〜30点で評価。</small>'
+ modal('供給計画　／　10年',top+list+projection+results);sheet.scrollTop=scroll
 }
 function planLink(){
- return btn(row('経営計画・需要予測',fiscal()+'年度 ›')+'<small>発注枠残り '+remaining()+'億円　／　評価 '+gradeYear(ledger())+'</small>','planning()','card')
+ return btn(row('供給計画・需要予測',fiscal()+'年度 ›')+'<small>発注枠残り '+remaining()+'億円　／　評価 '+gradeYear(ledger())+'</small>','planning()','card')
 }
 function majorBoard(){
  return title('大規模開発案件')+'<small>架空の開発計画。新規案件は2年ごとに届きます。</small>'+s.apps.flatMap((a,k)=>a.major&&a.state<3?[btn(row(a.name,states[a.state]+' ›')+amount(a)+' MW　希望 '+date(a.due),'review('+k+')','card')]:[]).join('')
@@ -786,12 +971,13 @@ for(let j of s.jobs.filter(j=>j.end<=s.m)){change(s,j);log(j.title+' 完工')}
 s.jobs=s.jobs.filter(j=>j.end>s.m)
 runQueue();inspectionMonth()
 for(let a of s.apps){
-if(!a.state&&a.received!=null&&a.received+6===s.m&&a.profile===3&&climate(s.m).economy<.98){a.state=3;a.answer='景気悪化で事業を中止';log(a.name+' 計画中止')}
+if(!a.state&&!a.factory&&a.received!=null&&a.received+6===s.m&&a.profile===3&&climate(s.m).economy<.98){a.state=3;a.cancelled=true;a.answer='景気悪化で事業を中止';log(a.name+' 計画中止')}
 if(!a.state&&a.due<s.m){a.state=4;log(a.name+' 回答期限切れ')}
 if(a.state===1&&!s.jobs.some(j=>j.caseId===s.apps.indexOf(a))&&study(s,a,false).ok)connect(a)}
 reliabilityMonth(repaired);s.cash+=op
 s.books=[...(s.books||[]),{m:s.m,op,repair:s.repair||0,fees:s.fees||0,capex:s.invest||0,balance:s.cash}].slice(-12);s.invest=0;s.fees=0;s.repair=0
-if(s.m%2===0)newCase()
+lostCases();if(s.m%2===0)newCase()
+if(s.m%6===0)factoryCase()
 if(s.m%24===0){addMajor(s);log('大規模開発の申請を受け付けました')}
 render();notify(s.history.filter(h=>h.startsWith(date(s.m)+'　')).map(h=>h.split('　')[1]).join(' / ')||date(s.m)+' に進みました')}
 const paths=['M5 6L12 17 19 6H5 M8 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M15 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0','M5 3h14v18H5zM9 8h6M9 12h6M9 16h3','M5 21l6-18h2l6 18M3 9h18M2 14h20M7 20l10-6M17 20L7 14','M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M9 15l2 2 4-4','M4 4h16v16H4zM8 9h8M8 13h8M8 17h4']
@@ -1083,6 +1269,7 @@ function linePanel(j){
 function specific(kind,i,id){
  let v=s.sites[i],e=kind===6?s.edges[id]:null,u=v.units.find(t=>t.id===id)
  if(!e&&!u)return
+ if((e||u).renewRef)return renewalPlan()
  if(stopped(e||u)||(e||u).inspection)return reliabilityPanel()
  let j={kind,i,cost:priceOf(kind,v),begin:s.m,end:s.m+duration(kind,v),title:(e?e.name:name(i)+' '+id+'号器')+' '+types[kind]}
  if(e){j.line=id;j.b=e.b;j.delta=Math.max(1,Math.ceil(e.c*.25))}
@@ -1093,15 +1280,16 @@ function specific(kind,i,id){
  if(kind===5&&!err){
   let early=copy(s);change(early,j);if(!study(early).ok)err='先行工事の完了までお待ちください。'
  }
+ staffJob(j);err=err||crewIssue([j])
  draft={...j,valid:!err}
- modal(j.title,row('運用容量',e?e.c+' → '+(e.c+j.delta)+' MW':u.mw+' → '+(kind===4?j.mw:0)+' MW')+quoteText(j,err))
+ modal(j.title,contractorPick('specific('+[kind,i,id]+')')+row('運用容量',e?e.c+' → '+(e.c+j.delta)+' MW':u.mw+' → '+(kind===4?j.mw:0)+' MW')+quoteText(j,err))
 }
 function quoteText(j,err){
- if(!err&&j.cost>remaining())err='今年度の発注枠が不足しています。経営計画で変更できます。'
- return '<div class="info">'+(j.circuits?row(j.conductor+' × '+j.circuits+'回線',j.perCircuit*j.circuits+' MW'):'')+(j.land?'<p>着工から3か月以内に工事画面で用地協議。2億円で合意、または'+j.land.delay+'か月延長。</p>':'')+([4,5,6,7].includes(j.kind)?'<p>完工直前に1か月の工事停止があります。</p>':'')+row('年度の発注枠残り',remaining()+' 億円')+row('工事費総額',j.cost+' 億円')+row('初回支払',tranche(j,s.m)+' 億円')+row('工期',j.end-s.m+'か月')+row('完工予定',date(j.end))+installment(j)+'</div>'+(err?'<p>'+err+'</p>':'')+btn('工事を発注する','order()','primary',!!err)
+ if(!err&&j.cost>remaining())err='今年度の発注枠が不足しています。供給計画で変更できます。'
+ return '<div class="info">'+(j.circuits?row(j.conductor+' × '+j.circuits+'回線',j.perCircuit*j.circuits+' MW'):'')+(j.land?'<p>着工から3か月以内に工事画面で用地協議。2億円で合意、または'+j.land.delay+'か月延長。</p>':'')+([4,5,6,7].includes(j.kind)?'<p>完工直前に1か月の工事停止があります。</p>':'')+row(firms()[j.vendor].name,j.people+'人 ／ 監督'+Math.ceil(j.people/6)+'人')+row('年度の発注枠残り',remaining()+' 億円')+row('工事費総額',j.cost+' 億円')+row('初回支払',tranche(j,s.m)+' 億円')+row('工期',j.end-s.m+'か月')+row('完工予定',date(j.end))+installment(j)+'</div>'+(err?'<p>'+err+'</p>':'')+btn('工事を発注する','order()','primary',!!err)
 }
 function workBoard(){
- return planLink()+reliabilityLink()+btn('老朽設備の一括更新','renewalDialog()','primary')+title('工事予算')+card(row('支払予定額',unpaid()+' 億円')+row('未拘束資金',available()+' 億円')+'<small>工費は発注時に全額確保し、進捗に合わせて5回に分けて支払います。</small>')+title('進行中の工事')+(s.jobs.slice().sort((a,b)=>a.end-b.end).map(j=>card(row(j.title,'残り'+(j.end-s.m)+'か月')+bar(100*(s.m-j.begin)/(j.end-j.begin))+row(stage(j),date(j.end)+' 完工')+landPanel(j)+(j.extra?row('追加調整費（支払済み）',j.extra+' 億円'):'')+row('支払済み ／ 総額',j.paid+' / '+j.cost+' 億円')+installment(j)+(j.caseId!=null?btn('契約内容　'+s.apps[j.caseId].name,'review('+j.caseId+')','wide'):'')+btn('関連地点を見る','locate('+(j.kind===2?j.b:j.i)+')','wide'))).join('')||card('現在、進行中の工事はありません。'))+title('新しい工事を計画')+types.slice(0,4).map((t,k)=>btn(row(t,['9〜18か月','42〜60か月','30〜96か月','6か月'][k]+' ›'),'build('+k+')','card')).join('')+btn('号器別の更新・廃止は変電所台帳へ','assetType=0;go(2)','wide')+btn('既設線の増容量は送電線台帳へ','assetType=1;go(2)','wide')+outageBoard()+title('完工履歴')+card(s.history.filter(h=>h.endsWith('完工')).join('<hr>')||'完工実績なし')
+ return staffBoard()+planLink()+reliabilityLink()+btn('10年先までの更新予約','renewalPlan()','wide')+plannedRenewals()+btn('老朽設備の一括更新','renewalDialog()','primary')+title('工事予算')+card(row('支払予定額',unpaid()+' 億円')+row('未拘束資金',available()+' 億円')+'<small>工費は発注時に全額確保し、進捗に合わせて5回に分けて支払います。</small>')+title('進行中の工事')+(s.jobs.slice().sort((a,b)=>a.end-b.end).map(j=>card(row(j.title,'残り'+(j.end-s.m)+'か月')+bar(100*(s.m-j.begin)/(j.end-j.begin))+row(stage(j),date(j.end)+' 完工')+row(firms()[j.vendor].name,j.people+'人 ／ 監督'+Math.ceil(j.people/6)+'人')+landPanel(j)+(j.extra?row('追加調整費（支払済み）',j.extra+' 億円'):'')+row('支払済み ／ 総額',j.paid+' / '+j.cost+' 億円')+installment(j)+(j.caseId!=null?btn('契約内容　'+s.apps[j.caseId].name,'review('+j.caseId+')','wide'):'')+btn('関連地点を見る','locate('+(j.kind===2?j.b:j.i)+')','wide'))).join('')||card('現在、進行中の工事はありません。'))+title('新しい工事を計画')+types.slice(0,4).map((t,k)=>btn(row(t,['9〜18か月','42〜60か月','30〜96か月','6か月'][k]+' ›'),'build('+k+')','card')).join('')+btn('号器別の更新・廃止は変電所台帳へ','assetType=0;go(2)','wide')+btn('既設線の増容量は送電線台帳へ','assetType=1;go(2)','wide')+outageBoard()+title('完工履歴')+card(s.history.filter(h=>h.endsWith('完工')).join('<hr>')||'完工実績なし')
 }
 function chooseNode(i){
  let sites=(reading?originalGrid:s).sites,g=groupOf[sites[i].code]
@@ -1169,16 +1357,16 @@ function stationCards(r,chosen=null){
 }
 function render(){
 dispatch=null;save();let wait=pending().sort((a,b)=>a.due-b.due),riskMW=!tab&&!reading?risk():0
-topbar.innerHTML='<div class="row"><div class="brand"><span style="color:#73ebbf;display:flex">'+icon(2)+'</span>系統計画室</div><small>'+date(s.m)+'</small>'+btn('翌月へ ›','next()','mint')+'</div><div class="stats"><div><small>事業資金</small><b>'+s.cash+'<span>億円</span></b></div><div><small>未回答</small><b>'+wait.length+'<span>件</span></b></div><div><small>工事中</small><b>'+s.jobs.length+'<span>件</span></b></div><div><small>接続中</small><b>'+active().length+'<span>件</span></b></div></div>'
+topbar.innerHTML='<div class="row"><div class="brand"><span style="color:#73ebbf;display:flex">'+icon(2)+'</span>系統計画室</div><small>'+date(s.m)+'</small>'+btn('翌月へ ›','next()','mint')+'</div><div class="stats"><div><small>連続供給</small><b>'+s.streak+'<span>か月</span></b></div><div><small>未回答</small><b>'+wait.length+'<span>件</span></b></div><div><small>工事中</small><b>'+s.jobs.length+'<span>件</span></b></div><div><small>地域経済</small><b>'+economy().toFixed(1)+'<span></span></b></div></div>'
 if(reading&&!tab)topbar.innerHTML='<div class="row"><div class="brand">'+icon(2)+' 系統計画室</div><small>関西全域 ／ 公表資料</small></div>'
-tabs.innerHTML=['系統図','申請','設備','工事','経営'].map((t,i)=>btn(icon(i)+t,'go('+i+')',i===tab?'active':'')).join('')
+tabs.innerHTML=['系統図','申請','設備','工事','地域'].map((t,i)=>btn(icon(i)+t,'go('+i+')',i===tab?'active':'')).join('')
 let h=''
 if(!tab)h=controls()+'<div class="dashboard"><section>'+(!reading?(s.fault?reliabilityLink():'')+todo(wait):'')+title('関西系統概略図',btn('遊び方・出典','help()','link'))+'<div id="mapPane">'+map()+'</div></section><section>'+ (reading?directory():planLink()+title('ゲーム内の運用状況')+demandPanel()+(s.fault?'':reliabilityLink())+btn(row(tag('ゲーム試算',riskMW?'warn':'')+'　単一故障時の最大不足',riskMW+' MW ›'),'safety()','card')+title('接続申請',btn('すべて見る ›','queueView=0;go(1)','link'))+(wait.slice(1,5).map(appCard).join('')||card(wait.length?'上の案件を選んで審査してください。':'未回答の申請はありません。')))+'</section></div>'
 if(tab===1)h=applications()
 if(tab===2)h=assets()
 if(tab===3)h=workBoard()
 if(tab===4)h=accounts()
-page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v12 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
+page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v13 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
 function resetGame(){if(confirm('この端末の進行を消去し、初期状態に戻しますか？')){s=init();hour=4;holiday=false;loadMode=false;reading=false;district=0;queueView=0;assetType=0;assetText=zone='';layer=0;zoom=1;cx=235;cy=280;focusId=-1;go(0)}}
 // 申請と、既存の予約・工事を同じ時系列で評価する。
 function newCase(){
@@ -1208,7 +1396,8 @@ function connect(a){
   if(a.remain)parent.w=a.remain;else parent.state=6
   a.state=5
  }else a.state=2
- if(!a.revision)ledger().added+=amount(a)
+ if(!a.revision){ledger().added+=amount(a);adjustTown(a,'open')}
+ if(a.parent!=null&&!a.remain&&s.apps[a.parent].profile===3)adjustTown(s.apps[a.parent],'closed')
  a.connected=s.m;log(a.name+(a.parent!=null?' 契約変更完了':' 接続開始'))
 }
 function assess(k){
@@ -1226,10 +1415,10 @@ function assess(k){
   check.over.forEach((mw,i)=>{
    let v=g.sites[i];if(!mw||!v.n)return
    let n=Math.ceil(mw/unitSize(v)),end=s.m+duration(0,v),c=priceOf(0,v)*n
-   cost+=c;finish=Math.max(end,finish)
+   cost+=c
    if(v.n+n>v.slots)space=false
    let job={kind:0,i,n,cost:c,end,title:label(i)+' 変圧器増設 ×'+n,caseId:k}
-   plan.push(job);change(g,job)
+   staffJob(job);finish=Math.max(job.end,finish);plan.push(job);change(g,job)
   })
   if(plan.length){
    after=study(g,a)
@@ -1247,7 +1436,7 @@ function assess(k){
  let share=Math.round(cost*(a.share??25)/100),accept=share<=a.budget
  return {now,check,ready,plan,cost,after,finish,space,share,accept,
  direct:!blocked&&check.ok&&ready!==null&&ready<=a.due,
- bundle:!blocked&&!check.ok&&plan.length>0&&after.ok&&space&&accept&&cost<=remaining()&&cost-share<=available()&&finish<=a.due}
+ bundle:!crewIssue(plan)&&!blocked&&!check.ok&&plan.length>0&&after.ok&&space&&accept&&cost<=remaining()&&cost-share<=available()&&finish<=a.due}
 }
 function contract(k,bundle=false){
  let a=s.apps[k];if(!a||a.state)return
@@ -1282,13 +1471,13 @@ function revise(k,action){
   }else{a.state=3;a.answer=issue+' ／ 申請者が辞退'}
   log(a.name+' '+a.answer)
  }else if(action==='joint'){
-  let other=s.apps.find(b=>b!==a&&b.state===0&&b.i===a.i&&b.w*a.w>0&&b.parent==null&&!b.joint)
+  let other=s.apps.find(b=>!b.demo&&!a.demo&&b!==a&&b.state===0&&b.i===a.i&&b.w*a.w>0&&b.parent==null&&!b.joint)
   if(!other||a.parent!=null||a.joint)return
-  a.major=!!(a.major||other.major);a.name+='・'+other.name+' 共同申請';a.w+=other.w;a.budget+=other.budget;a.joint=true;a.due=Math.min(a.due,other.due)
+  a.demo=!!(a.demo||other.demo);a.major=!!(a.major||other.major);a.name+='・'+other.name+' 共同申請';a.w+=other.w;a.budget+=other.budget;a.joint=true;a.due=Math.min(a.due,other.due)
   a.parts=[{profile:a.profile,w:a.w-other.w},{profile:other.profile,w:other.w}]
   other.state=7;log(a.name+' に統合')
  }else a.share=Number(action)
- render();review(k)
+ lostCases();render();review(k)
 }
 function review(k){
  let a=s.apps[k],v=s.sites[a.i],p=a.state?null:assess(k),r=p?p.now:study(),html=''
@@ -1296,7 +1485,7 @@ function review(k){
   let status=p.direct?(p.now.ok?'現設備で対応可':'発注済み工事の完了後に対応可'):p.bundle?'増設で接続可':'条件の見直しが必要'
   html='<div class="info"><strong>'+status+'</strong>'+row('審査時の負荷',r.peaks[a.i]+' / '+v.c+' MW')+bar(r.peaks[a.i]*100/v.c)+(!r.ok?'<p>'+r.reason+'</p>':'')
   if(p.plan.length){
-   html+='<hr><b>変圧器の増設案</b>'+p.plan.map(j=>row(name(j.i)+'　＋'+j.n+'台',j.cost+' 億円')).join('')+row('全工事の完了見込み',date(p.finish))+
+   html+='<hr><b>変圧器の増設案</b>'+contractorPick('review('+k+')')+(crewIssue(p.plan)?tag(crewIssue(p.plan),'warn'):'')+p.plan.map(j=>row(name(j.i)+'　＋'+j.n+'台',j.cost+' 億円')).join('')+row('全工事の完了見込み',date(p.finish))+
    '<p>申請者への負担金提示</p><div class="layers">'+[0,25,50,75,100].map(n=>btn(n+'%','revise('+k+','+n+')',n===(a.share??25)?'sel':'')).join('')+'</div>'+row('負担金 ／ 相手予算',p.share+' / '+a.budget+' 億円')+row('自社負担',p.cost-p.share+' 億円')+row('契約後の未拘束資金',available()+p.share-p.cost+' 億円')
    if(!p.accept)html+='<p>申請者の予算を超えています。</p>'
    if(!p.space)html+='<p>増設スペース不足です。更新や別地点を検討してください。</p>'
@@ -1311,11 +1500,11 @@ function review(k){
   if(p.cost>remaining())html+=btn('年度の発注枠不足 ／ 予算を確認','planning()','wide')
   if(p.bundle)html+=btn('負担金 '+p.share+'億円で合意・増設発注と条件付き契約','contract('+k+',true)','primary')
   if(!p.direct&&!p.bundle)html+=btn('条件を提示して再協議（辞退の可能性あり）','revise('+k+',\'reply\')')
-  if(a.parent==null&&!a.joint&&s.apps.some(b=>b!==a&&!b.joint&&b.parent==null&&!b.state&&a.i===b.i&&a.w*b.w>0))html+=btn('同地点の申請をまとめて共同負担にする','revise('+k+',\'joint\')')
+  if(!a.demo&&a.parent==null&&!a.joint&&s.apps.some(b=>!b.demo&&b!==a&&!b.joint&&b.parent==null&&!b.state&&a.i===b.i&&a.w*b.w>0))html+=btn('同地点の申請をまとめて共同負担にする','revise('+k+',\'joint\')')
  }else if(a.signed!=null){
   html='<div class="info">'+row('契約月',date(a.signed))+(a.investment?row('工費 ／ 負担金',a.investment+' / '+a.contribution+' 億円'):'')+(a.state===1&&a.start!=null?row('接続予定',date(a.start)):a.connected!=null?row('開始月',date(a.connected)):'')+'</div>'
  }
- modal(a.name,'<p>'+tag(kinds[a.profile])+'　'+states[a.state]+'</p>'+(a.answer?'<p>'+a.answer+'</p>':'')+row('連系先',label(a.i))+row(a.revision?'変更後の容量':'申請容量',(a.revision?Math.abs(a.remain):amount(a))+' MW')+row('希望月',date(a.due))+(a.revision?'':row('接続後の月収入',Math.ceil(amount(a)/65)+' 億円'))+(a.w<0?'<p>'+tag(a.notice||controlNote(a),'warn')+'</p>':'')+html+(v.n?btn('系統図で位置を確認','locate('+a.i+')')+'<details><summary>上位経路と公表値</summary>'+routeInfo(a.i,r)+publicNote(v.code)+refLink(v.code)+'</details>':'')+(!a.state?btn('変圧器を個別に増設','build(0,'+a.i+')')+btn('送電線を追加','build(1,'+a.i+')')+btn('申請を断る','decline('+k+')','bad'):''))
+ modal(a.name,'<p>'+tag(kinds[a.profile])+'　'+states[a.state]+'</p>'+(a.answer?'<p>'+a.answer+'</p>':'')+row('連系先',label(a.i))+row(a.revision?'変更後の容量':'申請容量',(a.revision?Math.abs(a.remain):amount(a))+' MW')+row('希望月',date(a.due))+impactView(a,p)+(a.w<0?'<p>'+tag(a.notice||controlNote(a),'warn')+'</p>':'')+html+(v.n?btn('系統図で位置を確認','locate('+a.i+')')+'<details><summary>上位経路と公表値</summary>'+routeInfo(a.i,r)+publicNote(v.code)+refLink(v.code)+'</details>':'')+(!a.state?btn('変圧器を個別に増設','build(0,'+a.i+')')+btn('送電線を追加','build(1,'+a.i+')')+btn('申請を断る','decline('+k+')','bad'):''))
 }
 
 function spend(cost){s.cash-=cost;s.invest=(s.invest||0)+cost}
@@ -1328,20 +1517,22 @@ function customRequest(i=2){
 function submitCase(){
  let [i,profile,mw,due,budget]=['testSite','testType','testMW','testDue','testFee'].map(k=>{let v=document.getElementById(k).value;return v===''?NaN:Number(v)})
  if(![i,profile,mw,due,budget].every(Number.isInteger)||!s.sites[i]?.n||!kinds[profile]||mw<1||mw>5000||due<1||due>120||budget<0||budget>500){document.getElementById('requestMsg').textContent='容量1〜5000、希望月1〜120、負担金0〜500の整数を入力してください。';return}
- let k=s.apps.length,a={i,profile,w:profile>=8?-mw:mw,due:s.m+due,budget,state:0,name:name(i)+' '+kinds[profile]+' 模擬案件 '+(k+1)}
- s.apps.push(a);log(a.name+' 申請受付');queueView=0;render();review(k)
+ let k=s.apps.length,a={i,profile,demo:true,w:profile>=8?-mw:mw,due:s.m+due,budget,state:0,name:name(i)+' '+kinds[profile]+' 模擬案件 '+(k+1)}
+ s.apps.push(a);log(a.name+' 申請受付');queueView=0;lostCases();render();review(k)
 }
 function applications(){
  let groups=[pending().sort((a,b)=>a.due-b.due),s.apps.filter(a=>a.state===1),active(),s.apps.filter(a=>a.state>=3)]
  return title('接続申請と契約',btn('＋ 模擬申請','customRequest()','link'))+'<div class="layers">'+['審査待ち','工事待ち','接続中','終了'].map((t,i)=>btn(t+' '+groups[i].length,'queueView='+i+';render()',i===queueView?'sel':'')).join('')+'</div><small>希望月までに回答してください。条件付き契約では容量を予約します。</small>'+(groups[queueView].map(appCard).join('')||card('対象の案件はありません。'))
 }
 function todo(wait){
+ let grid=townStatus(),count=tightCount(grid)
+ let action=count?btn(row(tag('逼迫 '+count+'設備','warn'),'地域別に確認 ›'),'go(4)','job'):''
  let land=s.jobs.filter(j=>j.land&&!j.land.state)
  let alert=land.length?btn(row('用地・住民協議 '+land.length+'件',date(Math.min(...land.map(j=>j.land.deadline)))+' まで ›'),'go(3)','job'):''
  let a=wait.slice().sort((x,y)=>x.due-y.due)[0],j=s.jobs.slice().sort((x,y)=>x.end-y.end)[0]
  let t=a?btn(row(tag('審査待ち '+wait.length+'件'),date(a.due)+' まで ›')+'<b>'+a.name+'　'+amount(a)+' MW</b><small>'+name(a.i)+' ／ '+(a.w>0?'需要':'発電')+'</small>','review('+s.apps.indexOf(a)+')','card task'):card('未回答の申請はありません')
  if(j)t+=btn(row('工事中 '+s.jobs.length+'件',date(j.end)+' 完工予定 ›'),'go(3)','job')
- return alert+t
+ return action+alert+t
 }
 function assets(){
  return reliabilityLink()+title('設備台帳',btn(assetType?'＋ 送電線追加':'＋ 変電所新設',assetType?'build(1)':'build(2)','link'))+'<div class="layers">'+['変電所','送電線'].map((n,i)=>btn(n,'assetType='+i+';assetLimit=40;render()',assetType===i?'sel':'')).join('')+'</div><select aria-label="設備エリア" onchange="zone=this.value;assetLimit=40;assetList()">'+areaOptions()+'</select><input id="assetQ" placeholder="設備名・電圧・接続先" oninput="assetText=this.value;assetLimit=40;assetList()"><div id="assetHits"></div>'
@@ -1355,9 +1546,9 @@ function assetList(){
 }
 function accounts(){
  let records=s.books||[],last=records.at(-1)
- return planLink()+majorBoard()+reliabilityLink()+title('月次決算',btn('安定供給点検','safety()','link'))+card(row('現在の事業資金',s.cash+' 億円')+row('当月の保全・復旧・補償',(s.repair||0)+' 億円')+row('確保済み工費',unpaid()+' 億円')+row('当月の負担金収入',(s.fees||0)+' 億円')+row('当月の工事支払額',(s.invest||0)+' 億円')+row('月間営業収支見込み',income()+' 億円')+row('接続済み容量',active().reduce((t,a)=>t+amount(a),0)+' MW')+row('接続遅延',s.apps.filter(a=>a.state===1&&s.m>a.due).length+' 件'))+title('資金推移')+(last?card('<small>月初精算後の残高 ／ 直近12か月・億円</small>'+records.slice().reverse().map(b=>'<div class="book">'+row(date(b.m),b.balance+' 億円')+'<small>営業 '+b.op+'　負担金 '+(b.fees||0)+'　投資 '+b.capex+'　保全等 '+(b.repair||0)+'　差引 '+(b.op+(b.fees||0)-b.capex-(b.repair||0))+'</small></div>').join('')):card('翌月に進むと最初の決算が表示されます。'))+title('運営記録')+card(s.history.slice(0,60).join('<hr>')||'運営開始')+btn('遊び方・出典','help()','wide')+btn('最初からやり直す','resetGame()','wide bad')
+ return regionalBoard()+planLink()+majorBoard()+reliabilityLink()+'<details><summary>工事・保全の資金内訳</summary>'+title('月次決算',btn('安定供給点検','safety()','link'))+card(row('現在の事業資金',s.cash+' 億円')+row('当月の保全・復旧・補償',(s.repair||0)+' 億円')+row('確保済み工費',unpaid()+' 億円')+row('当月の負担金収入',(s.fees||0)+' 億円')+row('当月の工事支払額',(s.invest||0)+' 億円')+row('毎月の設備整備交付枠',income()+' 億円')+row('接続済み容量',active().reduce((t,a)=>t+amount(a),0)+' MW')+row('接続遅延',s.apps.filter(a=>a.state===1&&s.m>a.due).length+' 件'))+title('資金推移')+(last?card('<small>月初精算後の残高 ／ 直近12か月・億円</small>'+records.slice().reverse().map(b=>'<div class="book">'+row(date(b.m),b.balance+' 億円')+'<small>整備交付 '+b.op+'　負担金 '+(b.fees||0)+'　投資 '+b.capex+'　保全等 '+(b.repair||0)+'　差引 '+(b.op+(b.fees||0)-b.capex-(b.repair||0))+'</small></div>').join('')):card('翌月に進むと最初の決算が表示されます。'))+'</details>'+title('運営記録')+card(s.history.slice(0,60).join('<hr>')||'運営開始')+btn('遊び方・出典','help()','wide')+btn('最初からやり直す','resetGame()','wide bad')
 }
-function decline(k){if(confirm('この申請を辞退しますか？')){s.apps[k].state=3;log(s.apps[k].name+' 辞退');sheet.close();render()}}
+function decline(k){if(confirm('この申請を辞退しますか？')){s.apps[k].state=3;lostCases();log(s.apps[k].name+' 辞退');sheet.close();render()}}
 function site(i){let v=s.sites[i],r=study()
 modal(stationTitle(v)+'変電所',(toyooka(v.code)?'<p>'+v.name.slice(3,-1)+'側</p>'+btn('豊岡周辺の分岐図','openTajima()','wide'):'')+'<p>'+tag(v.kv+' kV')+'　'+areas[v.area][0]+'</p>'+refLink(v.code)+btn('概略図で確認','locate('+i+')')+btn('この地点で模擬申請','customRequest('+i+')')+unitPanel(i)+'<details><summary>接続する送電線</summary>'+s.edges.map((e,j)=>[e.a,e.b].includes(i)?btn(e.name+' · '+e.kv+'kV → '+name(i===e.a?e.b:e.a),'edge('+j+')'):'').join('')+'</details>'+(codes[v.code]?'<div class="info"><b>初期公表値</b>'+codes[v.code][4].map(([w,t,c])=>row(v.kv+' / '+w+' kV',t+'台 · '+c+' MW')).join('')+'</div>':'')+row('変圧器',v.n+' 台')+row('運用容量',v.c+' MW')+row('現在使用可能',reserveCapacity(i)+' MW')+row('需要ピーク',r.load[i]+' MW')+row('発電ピーク',r.gen[i]+' MW')+row('残り容量',v.c-r.peaks[i]+' MW')+bar(100*r.peaks[i]/v.c)+'<p><small>工事待ち契約を含むゲーム内試算</small></p>'+routeInfo(i,r)+btn('変圧器を増設','build(0,'+i+')','primary')+btn('送電線を追加','build(1,'+i+')')+btn(i===6?'北摂は外部接続点のため廃止不可':'廃止・負荷移管','build(3,'+i+')','bad',i===6))}
 function edge(j){let e=s.edges[j];modal(e.name,refLink(e.id)+linePanel(j)+'<p>'+label(e.a)+' － '+label(e.b)+'</p>'+row('電圧',e.kv+' kV')+row('回線数',e.n+' 回線')+row('運用容量',e.c+' MW')+row('現在使用可能',(stopped(e)?Math.floor(e.c*(e.n-1)/e.n):e.c)+' MW')+(s.sites[e.a].kv===e.kv&&s.sites[e.b].kv===e.kv?btn('この区間に1回線追加','build(1,'+e.a+','+e.b+')','primary'):'<p>上位変電所の二次側に接続する既設線です。</p>'))}
@@ -1409,9 +1600,10 @@ function resolveLand(k,pay,auto=false){
  log(j.title+(pay?' 用地合意 ／ 2億円':' 再協議 ／ '+a.delay+'か月延長'))
  if(!auto){render();notify('完工予定 '+date(j.end))}
 }
-function renewalList(){
- return inventory().filter(a=>a.grade<=60&&!stopped(a.x)&&!a.x.inspection&&!busyAsset(a)&&(!zone||s.sites[a.i].area===zone))
- .sort((a,b)=>a.grade-b.grade).slice(0,12)
+function renewalList(y=fiscal()){
+ let m=Math.max(s.m,yearStart(y))
+ return inventory().map(a=>({...a,projected:m===s.m?a.grade:Math.min(100,Math.max(5,100-Math.floor(age(a.x.upgraded??a.x.born,m)*1.35))+Math.max(0,Math.ceil(((a.x.careUntil||0)-m)/2)))})).filter(a=>(y===fiscal()||!renewalType||a.line===(renewalType===2))&&!a.x.renewRef&&a.projected<=60&&!stopped(a.x)&&!a.x.inspection&&!busyAsset(a)&&(!zone||s.sites[a.i].area===zone))
+ .sort((a,b)=>a.projected-b.projected).slice(0,12)
 }
 function renewalJob(a){
  let v=s.sites[a.i],kind=a.line?7:4
@@ -1421,19 +1613,19 @@ function renewalJob(a){
 }
 function renewalDialog(){
  let list=renewalList()
- modal('老朽設備の一括更新','<p>'+(zone?areas[zone][0]:'関西全域')+' ／ 健全度60以下の候補を最大12件表示。容量を維持して更新し、完工前の1か月は対象を停止します。</p>'+row('発注枠 ／ 未拘束資金',remaining()+' ／ '+available()+' 億円')+(list.map((a,k)=>'<label class="renew"><input type="checkbox" id="renew'+k+'" onchange="renewalQuote()"><span>'+a.title+'<br><small>健全度 '+a.grade+' ／ '+(a.line?24:18)+'か月</small></span><b>'+renewalJob(a).cost+' 億円</b></label>').join('')||'該当設備なし')+'<div id="renewalQuoteBox"></div>')
+ modal('老朽設備の一括更新',contractorPick('renewalQuote()')+'<p>'+(zone?areas[zone][0]:'関西全域')+' ／ 健全度60以下の候補を最大12件表示。容量を維持して更新し、完工前の1か月は対象を停止します。</p>'+row('発注枠 ／ 未拘束資金',remaining()+' ／ '+available()+' 億円')+(list.map((a,k)=>'<label class="renew"><input type="checkbox" id="renew'+k+'" onchange="renewalQuote()"><span>'+a.title+'<br><small>健全度 '+a.grade+' ／ '+(a.line?24:18)+'か月</small></span><b>'+renewalJob(a).cost+' 億円</b></label>').join('')||'該当設備なし')+'<div id="renewalQuoteBox"></div>')
  renewalQuote()
 }
 function renewalSelection(){
- return renewalList().filter((a,k)=>document.getElementById('renew'+k)?.checked).map(renewalJob)
+ return renewalList().filter((a,k)=>document.getElementById('renew'+k)?.checked).map(a=>staffJob(renewalJob(a)))
 }
 function renewalQuote(){
  let jobs=renewalSelection(),cost=jobs.reduce((t,j)=>t+j.cost,0)
- document.getElementById('renewalQuoteBox').innerHTML=row('選択 '+jobs.length+' 件',cost+' 億円')+btn('まとめて発注','orderRenewals()','primary',!jobs.length||cost>Math.min(remaining(),available()))
+ document.getElementById('renewalQuoteBox').innerHTML=(crewIssue(jobs)?tag(crewIssue(jobs),'warn'):'')+row('選択 '+jobs.length+' 件',cost+' 億円')+btn('まとめて発注','orderRenewals()','primary',!jobs.length||!!crewIssue(jobs)||cost>Math.min(remaining(),available()))
 }
 function orderRenewals(){
  let jobs=renewalSelection(),cost=jobs.reduce((t,j)=>t+j.cost,0)
- if(!jobs.length||cost>Math.min(remaining(),available()))return
+ if(!jobs.length||!!crewIssue(jobs)||cost>Math.min(remaining(),available()))return
  jobs.forEach(enqueue);sheet.close();go(3);notify(jobs.length+'件の更新を発注しました')
 }
 
@@ -1444,22 +1636,22 @@ let list=options((v,k)=>!v.excluded&&(kind===2?!v.n:v.n&&!(kind===3&&k===6)),i)
 if(i==null&&zone)i=s.sites.findIndex((v,k)=>v.area===zone&&(kind===2?!v.n:v.n&&k!==6));if(i>=0&&list.includes('value="'+i+'"')&&!list.includes('selected'))list=list.replace('value="'+i+'"','value="'+i+'" selected');if(!list)return modal(types[kind],'<p>対象地点がありません。</p>')
 i=Number(list.includes('selected')?i:list.match(/value="(\d+)"/)[1])
 let others=options((v,k)=>v.n&&i!==k&&siteKey(v.code)!==siteKey(s.sites[i].code)&&v.kv===s.sites[i].kv,b)
-modal(types[kind],'<p>'+['容量を選び、変圧器を1台追加します。','同じ電圧の地点を結びます。方式・電線・回線数で工費と工期が変わります。','選択容量の変圧器2台と引込線1回線を建設。接続元から基礎需要を最大120 MW（77kVは20 MW）移します。','全接続線を撤去し、需要・契約・申請を移管。廃止工事中は他工事を発注できません。'][kind]+'</p>'+(kind===2?'新設地点':'対象変電所')+'<select id="fromSite" onchange="build('+kind+',+this.value)">'+list+'</select>'+(kind?'<p>'+['','送電先','接続元','移管先'][kind]+'</p><select id="toSite" onchange="preview('+kind+')">'+others+'</select>':'')+buildOptions(kind,s.sites[i])+'<div id="quote"></div>')
+modal(types[kind],'<p>'+['容量を選び、変圧器を1台追加します。','同じ電圧の地点を結びます。方式・電線・回線数で工費と工期が変わります。','選択容量の変圧器2台と引込線1回線を建設。接続元から基礎需要を最大120 MW（77kVは20 MW）移します。','全接続線を撤去し、需要・契約・申請を移管。廃止工事中は他工事を発注できません。'][kind]+'</p>'+(kind===2?'新設地点':'対象変電所')+'<select id="fromSite" onchange="build('+kind+',+this.value)">'+list+'</select>'+(kind?'<p>'+['','送電先','接続元','移管先'][kind]+'</p><select id="toSite" onchange="preview('+kind+')">'+others+'</select>':'')+buildOptions(kind,s.sites[i])+contractorPick('preview('+kind+')')+'<div id="quote"></div>')
 preview(kind)}
 function preview(kind){
 let i=+fromSite.value,b=kind&&toSite.value!==''?+toSite.value:null,g=future(),buried=kind===1&&optionNumber('wireType',0)===1,cost=priceOf(kind,s.sites[i],buried),end=s.m+duration(kind,s.sites[i],buried),title=label(i)+(kind&&b!==null?' → '+name(b):'')+' '+types[kind]
 draft={i,b,kind,cost,end,title,begin:s.m,buried,km:8+Math.abs(i-(b??0))%43}
-designJob(draft);cost=draft.cost
+designJob(draft);staffJob(draft);cost=draft.cost
 let err=kind&&(!s.sites[b]?.n||b===i||siteKey(s.sites[i].code)===siteKey(s.sites[b].code)||s.sites[b].kv!==s.sites[i].kv)?'同じ電圧の接続先を選択してください。':kind===3&&(s.sites[i].busCheck||s.sites[i].units.some(x=>x.inspection||stopped(x))||s.edges.some(e=>(e.a===i||e.b===i)&&(e.inspection||stopped(e))))?'停止・点検が終了してから廃止できます。':s.jobs.some(j=>j.kind===3)||kind===3&&s.jobs.length?'廃止は単独工事です。進行中の工事が完了してから発注してください。':kind===2&&g.sites[i].n?'この地点ではすでに建設中です。':kind===0&&g.sites[i].n>=g.sites[i].slots?'増設スペースがありません。':cost>available()?'未拘束資金が不足しています。':''
 let before=risk(g)
 if(!err)change(g,draft)
 let r=study(g)
-if(!r.ok&&!err)err=r.reason
-draft.valid=!err;quote.innerHTML=(err?'':row('単一故障時の不足',before+' → '+risk(g)+' MW'))+quoteText(draft,err)}
-function order(){if(!draft||!draft.valid||available()<draft.cost||draft.cost>remaining())return
+if(!r.ok&&!err){let prior=study(future());if(r.missing>prior.missing||r.over.some((x,i)=>x>prior.over[i]))err=r.reason}
+err=err||crewIssue([draft]);draft.valid=!err;quote.innerHTML=(err?'':row('単一故障時の不足',before+' → '+risk(g)+' MW'))+quoteText(draft,err)}
+function order(){if(!draft||!draft.valid||available()<draft.cost||draft.cost>remaining()||crewIssue([draft]))return
 let job=draft;draft=null;enqueue(job);sheet.close();render();notify('発注完了　'+date(job.end)+' 完工予定')}
 function safety(){let r=study();modal('安定供給の点検','<p>契約分を含め、変圧器1台または送電線1回線を個別に停止したときの不足量です。最大号器を停止し、線路容量を回線数で等分した簡易試算です。</p>'+row('現在の最大不足',risk()+' MW')+row('全工事完了後',risk(future())+' MW')+'<hr>'+s.sites.map((v,i)=>[r.peaks[i]-(v.c-lossOf(v)),label(i),'build(0,'+i+')']).concat(s.edges.map((e,j)=>[r.used.has(j)?study(s,null,true,j).missing:0,e.name,'edge('+j+')'])).filter(a=>a[0]>0).sort((a,b)=>b[0]-a[0]).map(([w,t,act])=>btn(row(t,w+' MW ›'),act)).join('')+btn('送電経路を追加する','build(1)','primary'))}
-function help(){modal('系統計画室の遊び方','<p>公表資料は2026年12月23日の設備一覧を使用。地域図の日付は個別に表示します。実際の図は公式PDFで確認してください。2027年1月から経営を開始します。接続を増やしながら、単一故障時の不足ゼロを目指します。</p><h3>最初の案件</h3>播磨データセンターの申請で24億円の増設案を選び、負担金と工期を確認してください。条件付き契約後、18か月で完工します。代表日の負荷は時刻で変動し、審査では契約容量を予約します。工費は進捗に合わせて分割払いです。<hr>系統図の変電所や線をタップして投資できます。概略図は2本指・ホイール・＋−で拡大縮小し、ドラッグで移動します。地域名を選ぶと77kVまで表示。電圧ボタンは一次電圧で絞り込みます。新設は「設備」から。申請は2か月ごとに届き、未回答のまま希望月を過ぎると失効します。<hr><h3>データと試算の範囲</h3><p><a target="_blank" rel="noopener" href="https://www.kansai-td.co.jp/consignment/disclosure/distribution-equipment/index.html">関西電力送配電 公開資料</a> ／ <a target="_blank" rel="noopener" href="https://www.kansai-td.co.jp/interchange/takusou/pdf/154kv_more_space.pdf">154 kV以上の一覧</a></p><a target="_blank" rel="noopener" href="https://www.kansai-td.co.jp/interchange/takusou/pdf/154kv_less_space.pdf">154 kV未満の一覧</a>からも抜粋。2026年12月23日時点の資料から変電所コード915件と一覧の方向情報から抽出した送電線'+originalGrid.edges.length+'区間を採用。77kVは同じコードの容量を合算。地域・地名に基づく概略配置で、実際の位置や地形とは異なります。紫は187kV。自動更新なし。需要、申請、費用、工期、増強効果は架空です。<p>初版網は北摂を外部接続点とし、拡張設備には初期容量の82%の仮想受電枠を設定。送電経路の試算では二次母線を外部供給点とします。変圧器負荷は追加契約分を上位に累積し、同電圧の線を含め接続を確認できる経路に限り、段数の少ない経路を1つ選びます。経路が途切れた先の負荷は未確認です。需要と発電を別々に最大流で評価。電圧・損失・安定度・実際の潮流や接続制度は再現していません。実務判断には使用できません。</p>')}
+function help(){modal('系統計画室の遊び方','<p>公表資料は2026年12月23日の設備一覧を使用。地域図の日付は個別に表示します。実際の図は公式PDFで確認してください。安定供給と地域の成長を両立させましょう。需要の受け入れを断り続けると地域が衰退し、余力を使い切ると逼迫します。地域タブで要対策地点を確認し、施工員と監督員の空きを見ながら増設・更新してください。</p><h3>最初の案件</h3>播磨データセンターの申請で24億円の増設案を選び、負担金と工期を確認してください。条件付き契約後、18か月で完工します。代表日の負荷は時刻で変動し、審査では契約容量を予約します。工費は進捗に合わせて分割払いです。<hr>系統図の変電所や線をタップして投資できます。概略図は2本指・ホイール・＋−で拡大縮小し、ドラッグで移動します。地域名を選ぶと77kVまで表示。電圧ボタンは一次電圧で絞り込みます。新設は「設備」から。申請は2か月ごとに届き、未回答のまま希望月を過ぎると失効します。<hr><h3>データと試算の範囲</h3><p><a target="_blank" rel="noopener" href="https://www.kansai-td.co.jp/consignment/disclosure/distribution-equipment/index.html">関西電力送配電 公開資料</a> ／ <a target="_blank" rel="noopener" href="https://www.kansai-td.co.jp/interchange/takusou/pdf/154kv_more_space.pdf">154 kV以上の一覧</a></p><a target="_blank" rel="noopener" href="https://www.kansai-td.co.jp/interchange/takusou/pdf/154kv_less_space.pdf">154 kV未満の一覧</a>からも抜粋。2026年12月23日時点の資料から運営対象の変電設備914件と一覧の方向情報から抽出した送電線'+originalGrid.edges.length+'区間を採用。77kVは同じコードの容量を合算。地域・地名に基づく概略配置で、実際の位置や地形とは異なります。紫は187kV。自動更新なし。需要、申請、費用、工期、増強効果は架空です。<p>初版網は北摂を外部接続点とし、拡張設備には初期容量の82%の仮想受電枠を設定。送電経路の試算では二次母線を外部供給点とします。変圧器負荷は追加契約分を上位に累積し、同電圧の線を含め接続を確認できる経路に限り、段数の少ない経路を1つ選びます。経路が途切れた先の負荷は未確認です。需要と発電を別々に最大流で評価。電圧・損失・安定度・実際の潮流や接続制度は再現していません。実務判断には使用できません。</p>')}
 if(typeof location!=='undefined'&&location.hash==='#toyooka')openTajima();else render()
 if(typeof window.addEventListener==='function')window.addEventListener('hashchange',()=>{if(location.hash==='#toyooka')openTajima()})
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{})
