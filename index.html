@@ -392,15 +392,65 @@ function careTile(){
  let a=careAccount()
  return btn('<small>予防保全予算 ・ 残額</small><b>'+a.left+' / '+a.cap+' 億円</b>'+bar(a.used/a.cap*100)+'<small>使用 '+a.used+'億円 ・ 実施可 '+a.spendable+'件 ›</small>','carePanel()','careTile')
 }
+// 一覧の表示上限とは独立に、担当範囲の全設備から候補を選ぶ。
+function careCandidates(filter){
+ return inventory().filter(a=>!a.x.failed&&!(a.x.careUntil>s.m)&&(!filter||a.line===(filter===2)))
+}
+function careBatch(filter){
+ return careCandidates(filter).filter(a=>{
+  let v=s.sites[a.i]
+  if(stopped(a.x)||a.x.inspection||a.x.renewRef)return false
+  if(!a.line&&v.busCheck?.bus===busOf(a.x))return false
+  return !s.jobs.some(j=>j.kind===3?(j.i===a.i||a.line&&j.i===a.x.b):a.line?j.line===a.id:j.i===a.i&&j.unit===a.id)
+ }).sort((a,b)=>a.grade-b.grade||b.weight-a.weight||a.i-b.i||a.id-b.id).slice(0,careAccount().spendable)
+}
+let carePreview=null,careSerial=0
+function previewCare(filter=0,count=Infinity){
+ let account=careAccount(),pool=careBatch(filter),list=pool.slice(0,count)
+ if(!list.length){carePanel(filter);return notify('予算内で一括実行できる設備がありません')}
+ let n=list.length,lines=list.filter(a=>a.line).length,token=++careSerial
+ carePreview={token,filter,list,month:s.m,game:s}
+ let choices=pool.map((a,i)=>'<option value="'+(i+1)+'" '+(i+1===n?'selected':'')+'>'+(i+1)+'件 ／ '+(i+1)+'億円</option>').join('')
+ modal('予防保全の一括確認',row(branchName(),['すべて','変電','送電'][filter])+
+ '<label>実施件数と合計額<select onchange="previewCare('+filter+',+this.value)">'+choices+'</select></label>'+
+ '<div class="info">'+row('変電 ／ 送電',(n-lines)+'件 ／ '+lines+'件')+
+ row('予防保全予算の残額',account.left+' → '+(account.left-n)+' 億円')+
+ row('未拘束の事業資金',available()+' → '+(available()-n)+' 億円')+'</div>'+
+ '<small>健全度が低い順に選び、同点なら故障しやすい設備を優先します。停止中・点検予定・取替予定・対象工事中の設備と保全済みの設備は除きます。</small>'+
+ title('実施対象 '+n+'件')+list.map((a,i)=>row('<small>'+(i+1)+' ・ '+department(a.line)+' ／ '+areas[s.sites[a.i].area][0]+'</small><br>'+a.title,tag('健全度 '+a.grade,a.grade<=40?'warn':''))).join('')+
+ btn(n+'件を一括実行（'+n+'億円）','confirmCare('+token+')','primary wide')+btn('実行せずに戻る','carePanel('+filter+')','wide'))
+}
+function confirmCare(token){
+ let plan=carePreview
+ if(!plan||plan.token!==token)return
+ carePreview=null
+ let {filter,list}=plan,now=careBatch(filter)
+ if(s!==plan.game||s.m!==plan.month||list.some((a,i)=>a.x!==now[i]?.x||a.grade!==now[i]?.grade)){
+  carePanel(filter);return notify('対象設備または予算が変わりました。再度確認してください')
+ }
+ let account=careAccount()
+ for(let a of list)applyCare(a.x,a.title,account)
+ render();carePanel(filter)
+ notify('予防保全 '+list.length+'件を実施 ／ 残額 '+careAccount().left+'億円')
+}
+function applyCare(x,title,account){
+ account.items.unshift({m:s.m,title})
+ x.careUntil=s.m+36;serviceCharge(1)
+ log(title+' 予防保全 ／ 1億円')
+}
 function carePanel(filter=0){
- let a=careAccount(),list=inventory().filter(x=>(!filter||x.line===(filter===2))&&!x.x.failed&&!(x.x.careUntil>s.m)).sort((x,y)=>y.weight-x.weight).slice(0,8)
+ carePreview=null
+ let a=careAccount(),list=careCandidates(filter).sort((x,y)=>y.weight-x.weight).slice(0,8)
  modal('予防保全予算',card(row(branchName()+' ・ '+fiscal()+'年度','残り '+a.left+' 億円')+bar(a.used/a.cap*100)+
  row('使用額 ／ 年度枠',a.used+' / '+a.cap+' 億円')+row('未拘束の事業資金',available()+' 億円')+
  row('今すぐ実施可能',a.spendable+' 件')+'<small>1件1億円。工事の発注枠は減りません。事業資金から支払い、4月に年度枠が更新されます。点検・修理・補償はこの枠の対象外です。</small>')+
  (!a.spendable?'<p class="quoteError">'+(a.left?'未拘束の事業資金が不足しています。':'今年度の予防保全予算を使い切りました。')+'</p>':'')+
  '<details><summary>今年度の支出履歴 ・ '+a.used+'件</summary>'+(a.items.map(x=>row(date(x.m)+' '+x.title,'1億円')).join('')||'支出なし')+'</details>'+
- title('予防保全を実施')+'<small>故障しやすい順に最大8件。実施後36か月は故障しにくくなります。</small>'+
+ title('予防保全を実施')+'<small>実施後36か月は故障しにくくなります。</small>'+
  '<div class="layers">'+['すべて','変電','送電'].map((t,n)=>btn(t,'carePanel('+n+')',n===filter?'sel':'')).join('')+'</div>'+
+ btn('健全度が低い順に予算内で一括実行','previewCare('+filter+')','primary wide',!a.spendable||!list.length)+
+ '<small>選択した部門の全候補から抽出。次の画面で対象と金額を確認し、件数を減らせます。</small>'+
+ title('個別実施 ・ 故障しやすい順（最大8件）')+
  (list.map(x=>card(row(x.title,tag('健全度 '+x.grade))+btn(department(x.line)+' ・ 1億円で実施','prevent('+wearArgs(x)+','+filter+')','wide',!a.spendable))).join('')||'対象なし')+btn('設備保全・事故対応を開く','reliabilityPanel()','wide'))
 }
 
@@ -1145,9 +1195,7 @@ function prevent(i,id,line,filter=null){
  if(!x||x.failed||x.careUntil>s.m)return
  let a=careAccount()
  if(!a.spendable)return notify(a.left?'未拘束の事業資金が不足しています':'今年度の予防保全予算を使い切りました')
- a.items.unshift({m:s.m,title:line?x.name:name(i)+' '+id+'号器'})
- x.careUntil=s.m+36;serviceCharge(1)
- log((line?x.name:name(i)+' '+id+'号器')+' 予防保全 ／ 1億円')
+ applyCare(x,line?x.name:name(i)+' '+id+'号器',a)
  render();if(filter==null)reliabilityPanel();else carePanel(filter)
 }
 function maintenanceButton(x,i,id,line){
@@ -2086,7 +2134,7 @@ if(tab===1)h=applications()
 if(tab===2)h=assets()
 if(tab===3)h=branchPanel()+workBoard()
 if(tab===4)h=accounts()
-page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v23 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===3&&typeof document!=='undefined'){let el=document.getElementById('jobQuery');if(el)el.value=workQuery}if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
+page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v24 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===3&&typeof document!=='undefined'){let el=document.getElementById('jobQuery');if(el)el.value=workQuery}if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
 function resetGame(){if(s.office){if(confirm('現在の地域の進行を初期化しますか？')){let k=s.office;beginOffice(Object.keys(branches).indexOf(k),true)}return}if(confirm('この端末の進行を消去し、初期状態に戻しますか？')){s=init();hour=12;holiday=false;loadMode=false;reading=false;district=0;queueView=0;workTab=0;assetType=0;workArea=companyArea=workQuery=assetText=zone='';layer=0;zoom=1;cx=235;cy=280;focusId=-1;go(0)}}
 // 申請と、既存の予約・工事を同じ時系列で評価する。
 function newCase(){

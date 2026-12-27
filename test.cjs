@@ -716,4 +716,31 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  follow23(1);assert.equal(draft.i,i);assert(draft.b!==i)
  console.log('Plant-specific congestion, exit spacing, recovery, migration and direct construction previews passed')
 }
+{
+ let mem={}
+ localStorage.setItem=(k,v)=>mem[k]=v;localStorage.getItem=k=>mem[k]??null
+ s=init();tab=3;reading=false;zone='';carePanel()
+ assert(sheet.innerHTML.includes('健全度が低い順に予算内で一括実行'))
+ let all=inventory().sort((a,b)=>a.grade-b.grade||b.weight-a.weight)
+ previewCare();let plan=carePreview
+ assert.equal(plan.list.length,24)
+ assert.equal(s.cash,160);assert.equal(careAccount().used,0)
+ assert.equal(plan.list.map(a=>a.grade).join(),all.slice(0,24).map(a=>a.grade).join())
+ for(let a of sheet.innerHTML.matchAll(/on(?:click|change)="([^"]+)"/g))new Function(a[1])
+ carePanel();confirmCare(plan.token);assert.equal(s.cash,160)
+ previewCare(2,3);plan=carePreview;assert(plan.list.every(a=>a.line));assert.equal(plan.list.length,3)
+ confirmCare(plan.token);confirmCare(plan.token)
+ assert.equal(s.cash,157);assert.equal(careAccount().used,3);assert(plan.list.every(a=>a.x.careUntil===36))
+ s=expand(JSON.parse(mem[key]));assert.equal(careAccount().left,21)
+ s.cash=4;previewCare(1);plan=carePreview;assert.equal(plan.list.length,4);assert(plan.list.every(a=>!a.line))
+ plan.list[0].x.inspection=3;confirmCare(plan.token);assert.equal(s.cash,4)
+ assert(!careBatch(1).some(a=>a.x.inspection))
+ previewCare(1);s.cash=1;confirmCare(carePreview.token);assert.equal(s.cash,1)
+ previewCare(1);confirmCare(carePreview.token);assert.equal(s.cash,0);assert.equal(careBatch(0).length,0)
+ beginOffice(0);let before=remaining()
+ previewCare();plan=carePreview;assert.equal(plan.list.length,6);assert(plan.list.every(a=>s.sites[a.i].area==='但'))
+ confirmCare(plan.token);assert.equal(careAccount().left,0);assert.equal(remaining(),before);assert.equal(s.cash,66)
+ assert(!careBatch(0).length);assert.equal(s.reliability.cost,6)
+ console.log('Bulk prevention: sorting, filters, scope, confirmation, cancellation, cash, stale selection, persistence and duplicate protection passed')
+}
 `,context)
