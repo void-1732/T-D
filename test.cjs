@@ -22,14 +22,14 @@ for(let j=0;j<17;j++)next();assert.equal(s.apps[0].state,1);next();assert.equal(
 assert.equal(s.sites[2].c,435)
 s=JSON.parse(localStorage.getItem(key));assert.equal(study().load[2],baseLoad(s,s.sites[2])+110);assert(study().load[2]<355)
 for(let i=0;i<5;i++)go(i)
-s=init();let prior=risk();plan(1,2,6);resolveLand(0,true);for(let i=0;i<42;i++)next();assert.equal(s.edges.length,1109);assert(risk()<prior)
+s=init();let prior=risk();plan(1,2,6);resolveLand(0,true);for(let i=0;i<42;i++)next();assert.equal(s.edges.length,1127);assert(risk()<prior)
 plan(2,9,1);resolveLand(0,true);for(let i=0;i<72;i++)next();assert.equal(s.sites[9].d,120)
 plan(3,9,1);for(let i=0;i<6;i++)next();assert.equal(s.sites[1].d,255);assert.equal(s.sites[9].n,0)
 assert.equal(s.apps[0].state,4)
 s=init();sign(2);assert.equal(study().gen[3],240)
 for(let i=0;i<120;i++)next()
 assert.equal(s.books.length,12);assert(Number.isFinite(s.cash));console.log('All scenarios passed')
-s=init();assert.equal(s.sites.filter(v=>v.n).length,1412);assert.equal(s.edges.length,1108)
+s=init();assert.equal(s.sites.filter(v=>v.n).length,1412);assert.equal(s.edges.length,1126)
 assert.equal(s.sites.filter(v=>v.kv===77&&v.n).length,803)
 let fake={}, documentStub={getElementById(k){return fake[k]??={}}}
 globalThis.document=documentStub
@@ -58,9 +58,9 @@ assert.equal(s.apps[0].state,2)
 s=init();go(0);assert(page.innerHTML.includes('関西系統概略図'));assert(!page.innerHTML.includes('地理院地図'))
 assert(belongs('CN',24));assert(belongs('BK',20))
 function shown(){return +fake.caption.textContent.split(' ')[0]}
-assert.equal(shown(),111)
-for(let kv of [500,275,154,77]){voltage(kv);assert.equal(shown(),s.sites.filter(v=>v.n&&v.kv===kv).length)}
-for(let area of Object.keys(areas)){region(area);assert(zoom>=1);assert.equal(shown(),s.sites.filter(v=>v.n&&v.area===area).length)
+assert.equal(shown(),118)
+for(let kv of [500,275,154,77]){voltage(kv);assert.equal(shown(),s.sites.filter(v=>(v.n||v.yard)&&v.kv===kv).length)}
+for(let area of Object.keys(areas)){region(area);assert(zoom>=1);assert.equal(shown(),s.sites.filter(v=>(v.n||v.yard)&&v.area===area).length)
 assert(mapNodes.every(i=>s.sites[i].area===area))
 assert.deepEqual(mapLines,s.edges.flatMap((e,j)=>[e.a,e.b].every(i=>s.sites[i].area===area)?[j]:[]))
 for(let m of fake.network.innerHTML.matchAll(/data-(node|edge|act)="([0-9]+)"/g))assert((m[1]==='edge'?mapLines:mapNodes).includes(+m[2]))
@@ -71,7 +71,7 @@ results('上牧');assert(fake.hits.innerHTML.includes('上牧'))
 let low=s.sites.findIndex(v=>v.code==='北A')
 locate(low);assert(fake.network.innerHTML.includes('木代'));site(low);assert(sheet.innerHTML.includes('77 / 22'))
 plan(0,low);let oldCap=s.sites[low].c;for(let j=0;j<9;j++)next();assert.equal(s.sites[low].c,oldCap+30)
-let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,1108)
+let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,1126)
 console.log('Map layers, zoom, lookup, migration and 77kV passed')
 
 s=init()
@@ -101,8 +101,8 @@ assert.equal(corrected.get('158').join(),'AA,L')
 assert.equal(corrected.get('64').join(),'BE,G')
 let priorSave=copy(s);delete priorSave.revision5;delete priorSave.revision6
 priorSave.edges=priorSave.edges.filter(e=>!corrected.has(String(e.id)))
-assert.equal(expand(expand(priorSave)).edges.length,1108)
-assert.equal(new Set(priorSave.edges.map(e=>String(e.id))).size,1108)
+assert.equal(expand(expand(priorSave)).edges.length,1126)
+assert.equal(new Set(priorSave.edges.map(e=>String(e.id))).size,1126)
 
 setReading(true)
 voltage(500);assert(fake.network.innerHTML.includes('data-junction'))
@@ -502,9 +502,9 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  m.n=m.serial=2;m.c=38;m.feed=32;m.units.length=2
  pre.edges=pre.edges.filter(e=>!['姫89','姫91'].includes(e.id))
  addUnit(m,0,15,33)
- expand(expand(pre));assert.equal(m.c,110);assert.equal(m.n,5);assert.equal(pre.edges.length,1108)
+ expand(expand(pre));assert.equal(m.c,110);assert.equal(m.n,5);assert.equal(pre.edges.length,1126)
  assert.equal(localBanks.length,498);assert.equal(localWires.length,88)
- assert.equal(mapNodes.length,914);assert.equal(mapLines.length,1020)
+ assert.equal(mapNodes.length,921);assert.equal(mapLines.length,1038)
  for(let kv of [33,22]){
   voltage(kv);assert.equal(layer,0);assert(!map().includes('voltage('+kv+')'))
   scaleAt(5);assert(mapNodes.every(i=>s.sites[i].kv>=77));assert(mapLines.every(i=>s.edges[i].kv>=77))
@@ -911,5 +911,48 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  for(let x of s.apps)assert(receiptLevels(s.sites[x.i]).includes(x.receive),x.name)
  assert(s.apps.some(x=>x.receive===22))
  console.log('Voltage eligibility, multi-bank limits, unit balance, negotiation, migration and automatic applications passed')
+}
+{
+ let fake={};globalThis.document={getElementById(k){return fake[k]??={}}}
+ s=init();tab=0;reading=false;district=0;zone='';dispatch=null
+ let at=k=>s.sites.findIndex(v=>v.code===k),sw=at('開M')
+ let lines=s.edges.filter(e=>[e.a,e.b].includes(sw))
+ assert.deepEqual(lines.map(e=>e.name).sort(),['大河内線','播磨北線'].sort())
+ assert(!s.sites[sw].n&&!s.sites[sw].feed&&!s.sites[sw].units.length)
+ let old=copy(s);delete old.yards29
+ old.sites=old.sites.filter(v=>!v.yard)
+ old.edges=old.edges.filter(e=>!trunkRoutes[e.id]||['3','11'].includes(String(e.id)))
+ let keep=old.edges.findIndex(e=>e.id==11)
+ Object.assign(old.edges[keep],{a:at('A'),b:at('D'),c:3750})
+ old.jobs=[{i:at('A'),line:keep,kind:7,end:6,begin:0,cost:6,paid:1,title:'線路更新'}]
+ expand(expand(old));assert.equal(old.edges.length,s.edges.length);assert.equal(old.edges[keep].c,3750)
+ assert.equal(old.sites[old.edges[keep].b].name,'大河内開閉所')
+ assert.equal(old.jobs[0].line,keep)
+ results('大川内');assert(fake.hits.innerHTML.includes('大河内開閉所'))
+ region('姫');voltage(500);assert(fake.network.innerHTML.includes('大河内開閉所'))
+ showJunction(6);assert(sheet.innerHTML.includes('大河内線'));assert(sheet.innerHTML.includes('播磨北線'))
+ let grid=copy(s);grid.edges=grid.edges.filter(e=>['10','11','12'].includes(String(e.id)))
+ for(let v of grid.sites){v.d=0;v.feed=0}
+ grid.sites[at('A')].d=60;grid.sites[at('D')].feed=60
+ assert.equal(study(grid).missing,0)
+ grid.edges.find(e=>e.id==11).c=0
+ assert.equal(study(grid).missing,60)
+ beginOffice(Object.keys(branches).indexOf('京'),true)
+ let i=at('新京500'),b=at('開M'),j=at('新京275')
+ assert(projectEnd(2,i,b));assert(!projectEnd(2,i,at('AM')))
+ assert(projectEnd(2,j,at('C')));assert(projectEnd(2,j,at('開宝')))
+ assert(!projectEnd(2,j,at('開M')));assert(!projectEnd(2,at('新京77'),at('北A')))
+ assert(!projectEnd(2,at('新姫500'),at('D')))
+ fromSite.value=i;toSite.value=b;build(2,i,b)
+ assert(draft.valid);assert.equal(draft.transfer,-1);assert(sheet.innerHTML.includes('他管内・姫路'))
+ assert(!s.sites[i].n);let plan=future();change(plan,draft)
+ assert.equal(plan.sites[i].n,2);assert.equal(plan.sites[i].d,0);assert.equal(plan.edges.at(-1).b,b)
+ order();assert.equal(s.jobs.length,1);let job=s.jobs[0];change(s,job);s.jobs=[];dispatch=null
+ region('京');voltage(500);assert(fake.network.innerHTML.includes('姫路・大河内開閉所'))
+ assert(tieList().includes('大河内開閉所'));assert(crewIssue([{kind:1,i:b,b:i,vendor:0}]))
+ let from=at('新京275'),src=at('AM'),d=s.sites[src].d
+ fromSite.value=from;toSite.value=src;build(2,from,src);assert.equal(draft.transfer,-1)
+ change(s,draft);assert.equal(s.sites[src].d,d);assert.equal(s.edges.at(-1).kv,275)
+ console.log('Switchyards, route continuity, v28 migration and cross-office trunk construction passed')
 }
 `,context)
