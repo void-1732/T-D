@@ -1050,4 +1050,37 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  assert.equal(s.jobs.length,0);assert.equal(ledger(2027).orders,0)
  console.log('Annual allocation, immediate carry use, staggered March batch, save and installments passed')
 }
+{
+ let fields={};globalThis.document={getElementById(k){return fields[k]??={}}}
+ let pick=(key,value)=>fields[key]={value:String(value)}
+ let at=code=>s.sites.findIndex(v=>v.code===code)
+ s=init();tab=3;zone='';dispatch=null;ledger().limit=900
+ let i=at('新京500'),src=at('D'),node=at('CJ')
+ fromSite.value=i;toSite.value=src
+ pick('bankCount',1);pick('sizeChoice',150);pick('transferSite',-1)
+ for(let kv of [275,154,77]){
+  pick('secondaryKV',kv);pick('secondaryKV2',0);build(2,i,src)
+  assert(sheet.innerHTML.includes('2号器の二次電圧'))
+  assert(draft.valid);assert.equal(draft.low,kv);assert.equal(draft.low2,kv)
+  assert(quote.innerHTML.includes('500 / '+kv+' kV 変圧器'))
+  let g=future();change(g,draft);assert.deepEqual(g.sites[i].units.map(u=>u.low),[kv,kv])
+ }
+ pick('secondaryKV',154);pick('secondaryKV2',77);preview(2)
+ assert(quote.innerHTML.includes('500 / 154 kV'));assert(quote.innerHTML.includes('500 / 77 kV'))
+ order();assert.equal(s.jobs[0].low2,77);assert.equal(s.sites[i].n,0)
+ s=expand(copy(s));assert.deepEqual(future().sites[i].units.map(u=>u.low),[154,77])
+ let job=s.jobs[0];change(s,job);s.jobs=[];s=expand(copy(s))
+ assert.deepEqual(receiptLevels(s.sites[i],4),[77,154]);assert.equal(linkVoltage(s.sites[i],s.sites[node]),154)
+ assert(projectEnd(2,at('新京154'),i));assert(projectEnd(2,at('新京77'),i))
+ assert(!projectEnd(2,at('新京275'),i))
+ assert(study(s,{i,profile:4,w:100,receive:154}).ok)
+ assert(!study(s,{i,profile:4,w:160,receive:154}).ok)
+ pick('secondaryKV',275);fromSite.value=i;build(0,i);assert(draft.valid);assert.equal(draft.low,275);order()
+ assert(!receiptLevels(s.sites[i],4).includes(275));let g=future()
+ assert.deepEqual(receiptLevels(g.sites[i],4),[77,154,275]);assert.equal(g.sites[i].units[1].low,77)
+ s=init();pick('secondaryKV',154);fromSite.value=at('AH');build(0,at('AH'));assert.equal(draft.low,154)
+ queueUnit(at('D'),2027,77);assert.equal(s.business.queue[0].low,77);s=expand(copy(s));s.m=3;runQueue()
+ assert.equal(s.jobs[0].low,77);assert.equal(future().sites[at('D')].units.at(-1).low,77)
+ console.log('500 kV secondary options, mixed commissioning, feeder links, DC limits and long-term reservations passed')
+}
 `,context)
