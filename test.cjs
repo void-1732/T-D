@@ -7,7 +7,7 @@ vm.runInNewContext(src+`
 assert(study().ok)
 let p=assess(0);assert(p.bundle);assert.equal(p.cost,24);assert.equal(p.finish,18);assert.equal(p.share,6)
 sign(0);assert.equal(s.apps[0].state,0)
-let cash=s.cash;s.cash=0;contract(0,true);assert(!s.jobs.length);s.cash=cash
+let cash=s.cash;s.cash=0;assert(assess(0).bundle);s.cash=cash
 s.apps[0].due=2;assert(!assess(0).bundle);s.apps[0].due=18
 contract(0,true);contract(0,true);assert.equal(s.jobs.length,1);assert.equal(s.cash,162);assert.equal(unpaid(),20);assert.equal(s.apps[0].state,1)
 next();assert.equal(s.books[0].capex,4);assert.equal(s.books[0].fees,6);for(let j=1;j<17;j++)next();assert.equal(s.apps[0].state,1);next();assert.equal(s.apps[0].connected,18);assert.equal(unpaid(),0)
@@ -219,7 +219,7 @@ assert.equal(s.apps.filter(a=>a.major).length,2);assert.equal(ledger(2027).month
 assert.equal(ledger(2028).added,320);assert(gradeYear(ledger(2027)).includes('点'))
 s=init();queueUnit(2,2027);s.cash=-100
 for(let i=0;i<3;i++)next()
-assert.equal(s.business.queue[0].hold,'資金不足');s.cash=160;next();assert(!s.business.queue.length)
+assert(!s.business.queue.length);assert.equal(s.jobs.length,1);assert.equal(remaining(),156)
 let old=copy(s);delete old.business;old.apps=old.apps.filter(a=>!a.major)
 s=expand(old);assert.equal(ledger().orders,24);assert.equal(s.apps.filter(a=>a.major).length,1)
 console.log('Fiscal limits, investment queue, scenarios, large contracts, score, migration and region names passed')
@@ -307,8 +307,8 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  for(let i=0;i<6;i++)queueUnit(i,2027)
  let target=renewalList(2027)[0];bookRenewal(2027,0)
  for(let i=0;i<3;i++)next()
- assert(s.business.queue.some(p=>p.hold?.includes('施工員')))
- changeReservation(0,1);next()
+ assert(s.jobs.some(j=>j.begin>s.m&&j.paid===0))
+ assert.equal(ledger().orders,144+renewalJob(target).cost);next()
  assert(!s.business.queue.length)
  function experiment(mode){
   s=init();tab=4
@@ -602,7 +602,7 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  wearImpact(...args,0);assert(document.getElementById('wearImpact').innerHTML.includes('MWh'))
  u.x.inspection=3;orderWear(...args,0);assert.equal(s.jobs.length,0);delete u.x.inspection
  u.x.renewRef=77;orderWear(...args,0);assert.equal(s.jobs.length,0);delete u.x.renewRef
- let oldCash=s.cash;s.cash=0;orderWear(...args,0);assert(!s.jobs.length);s.cash=oldCash
+ s.cash=0;assert(!replacementQuote(u,0).err)
  let cap=s.sites[u.i].c,lc=e.x.c;tab=4
  orderWear(...args,0);orderWear(...args,0);orderWear(e.i,e.id,true,0);assert.equal(s.jobs.length,2)
  s=expand(JSON.parse(localStorage.getItem(key)));let unit=wearTarget(...args).x,wire=s.edges[e.id]
@@ -679,7 +679,7 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  assert.equal(lineJob({kind:6}),true);assert.equal(lineJob({kind:2}),false)
  s=expand(JSON.parse(mem[branchKey]));assert.equal(careAccount().left,0)
  s.m=15;assert.equal(careAccount().left,6);assert.equal(careAccount(2027).used,6)
- s.cash=0;assert.equal(careAccount().spendable,0)
+ s.cash=0;assert.equal(careAccount().spendable,6)
  for(let f of [carePanel,chooseBranch,botReport,reliabilityPanel]){
   f();for(let a of sheet.innerHTML.matchAll(/on(?:click|change|input)="([^"]+)"/g))new Function(a[1].replaceAll('&quot;','"'))
  }
@@ -749,11 +749,11 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  confirmCare(plan.token);confirmCare(plan.token)
  assert.equal(s.cash,157);assert.equal(careAccount().used,3);assert(plan.list.every(a=>a.x.careUntil===36))
  s=expand(JSON.parse(mem[key]));assert.equal(careAccount().left,21)
- s.cash=4;previewCare(1);plan=carePreview;assert.equal(plan.list.length,4);assert(plan.list.every(a=>!a.line))
+ s.cash=4;previewCare(1,4);plan=carePreview;assert.equal(plan.list.length,4);assert(plan.list.every(a=>!a.line))
  plan.list[0].x.inspection=3;confirmCare(plan.token);assert.equal(s.cash,4)
  assert(!careBatch(1).some(a=>a.x.inspection))
- previewCare(1);s.cash=1;confirmCare(carePreview.token);assert.equal(s.cash,1)
- previewCare(1);confirmCare(carePreview.token);assert.equal(s.cash,0);assert.equal(careBatch(0).length,0)
+ previewCare(1);s.cash=1;assert.equal(carePreview.list.length,21)
+ previewCare(1);confirmCare(carePreview.token);assert.equal(s.cash,-20);assert.equal(careBatch(0).length,0)
  beginOffice(0);let before=remaining()
  previewCare();plan=carePreview;assert.equal(plan.list.length,6);assert(plan.list.every(a=>s.sites[a.i].area==='但'))
  confirmCare(plan.token);assert.equal(careAccount().left,0);assert.equal(remaining(),before);assert.equal(s.cash,66)
@@ -1025,22 +1025,29 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  let fields={};globalThis.document={getElementById(k){return fields[k]??={}}}
  s=init();tab=1;beginOffice(0,true);s.m=yearStart(2050);ledger().limit=110
  let i=s.sites.findIndex(v=>v.area==='但'&&v.kv===500&&v.n)
- s.cash=50
- let job={kind:0,i,cost:25,paid:5,begin:s.m,end:s.m+10,title:'既存の増設',n:1}
- s.jobs=[job];assert.equal(available(),30);assert.equal(funding(42).gap,12);assert.equal(funding(42).months,2)
- assert.equal(funding(42,12).gap,0)
- let text32=fundingView(42)
- for(let t of ['110 億円','50 億円','20 億円','30 億円','12 億円','2050年6月','既存の増設'])assert(text32.includes(t),t)
- s.m+=3;fund(job);assert.equal(available(),30)
- s.m=yearStart(2050);s.jobs=[];s.cash=30
+ ledger().limit=72;ledger().workIn=38;s.cash=0
  fromSite.value=i;fields.sizeChoice={value:'300'};fields.bankCount={value:'1'}
- build(0,i);assert.equal(draft.cost,42);assert(!draft.valid)
- assert(quote.innerHTML.includes('再見積もり'));assert(quote.innerHTML.includes('初回支払</span><b>8 億円'))
- order();assert.equal(s.jobs.length,0);resizeQuote(150,1);assert.equal(draft.cost,24);assert(draft.valid)
- assert.equal(s.cash,30);assert.equal(s.jobs.length,0)
- order();assert.equal(available(),6);assert.equal(remaining(),86)
- assert.equal(funding(90).limitGap,4);assert.equal(funding(90).gap,84)
- assert(fundingView(90).includes('年度をまたぐ'))
- console.log('Funding breakdown, held cash, installments, fiscal rollover and smaller quote passed')
+ build(0,i);assert.equal(draft.cost,42);assert(draft.valid)
+ for(let t of ['2051年3月末','110 億円','68 億円','着工時'])assert(quote.innerHTML.includes(t),t)
+ assert(!quote.innerHTML.includes('資金がそろう'));order();assert.equal(remaining(),68)
+ assert.equal(s.cash,-8);assert.equal(unpaid(),34)
+ s.m+=8;fund(s.jobs[0]);assert.equal(remaining(),68)
+ ledger().orders=80;build(0,i);assert(!draft.valid);assert(quote.innerHTML.includes('再見積もり'))
+ resizeQuote(150,1);assert.equal(draft.cost,24);assert(draft.valid);order();assert.equal(remaining(),6)
+ s=init();zone='';s.m=2;tab=3;s.cash=0;ledger().limit=400;dispatch=null
+ assert(workBoard().includes('年度末の一括発注'))
+ for(let n=0;n<12;n++)fields['renew'+n]={checked:true}
+ let total=renewalSelection().reduce((t,j)=>t+j.cost,0)
+ ledger().limit=total;renewalQuote();orderRenewals();assert.equal(s.jobs.length,12);assert.equal(remaining(),0)
+ assert(s.jobs.some(j=>j.begin>s.m));assert(s.jobs.filter(j=>j.begin>s.m).every(j=>!j.paid))
+ assert.equal(ledger().orders,total);assert(jobsView().includes('着工待ち'))
+ s=expand(copy(s));next();assert.equal(ledger().orders,0);assert.equal(ledger(2026).orders,total)
+ assert.equal(s.jobs.length,12)
+ for(let m=0;m<90&&s.jobs.length;m++){
+  assert(!staffShortage(s.jobs.filter(j=>j.begin<=s.m)))
+  next()
+ }
+ assert.equal(s.jobs.length,0);assert.equal(ledger(2027).orders,0)
+ console.log('Annual allocation, immediate carry use, staggered March batch, save and installments passed')
 }
 `,context)
