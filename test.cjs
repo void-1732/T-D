@@ -797,4 +797,29 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  assert(lineImpact({normal:15,loss:25},{normal:0,loss:10}).includes('15 MW減らせます'))
  console.log('Budget allocation, annual carry, reservation guards, persistence and line explanations passed')
 }
+{
+ s=init();tab=3;zone='';reading=false
+ previewCare(1,1)
+ let {token,list:[u]}=carePreview,e=inventory().find(a=>a.line&&a.id===0)
+ let other=inventory().find(a=>!a.line&&a.i!==u.i&&a.id===u.id)
+ orderWear(u.i,u.id,false,0);orderWear(e.i,e.id,true,0)
+ assert.equal(s.jobs.length,2)
+ let cash=s.cash,used=careAccount().used
+ confirmCare(token)
+ assert.equal(s.cash,cash);assert.equal(careAccount().used,used)
+ s=expand(copy(s))
+ for(let a of [u,e]){
+  let x=wearTarget(a.i,a.id,a.line).x
+  assert(!x.workStop);assert(replacing(a.i,a.id,a.line))
+  assert(!careCandidates().some(p=>p.x===x))
+  assert(!careBatch(0).some(p=>p.x===x))
+  assert(maintenanceButton(x,a.i,a.id,a.line).includes('取替工事中'))
+  prevent(a.i,a.id,a.line)
+  assert(!x.careUntil);assert.equal(s.cash,cash);assert.equal(careAccount().used,used)
+ }
+ assert(careCandidates().some(a=>!a.line&&a.id===other.id&&a.i===other.i))
+ let finished=s.jobs.find(j=>j.kind===4);change(s,finished);s.jobs=s.jobs.filter(j=>j!==finished)
+ assert(!replacing(u.i,u.id,false));assert(replacing(e.i,e.id,true))
+ console.log('Active transformer and line replacements excluded across all prevention paths, stale previews and reloads passed')
+}
 `,context)

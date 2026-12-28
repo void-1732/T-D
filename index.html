@@ -394,8 +394,12 @@ function careTile(){
  return btn('<small>予防保全予算 ・ 残額</small><b>'+a.left+' / '+a.cap+' 億円</b>'+bar(a.cap?a.used/a.cap*100:0)+'<small>使用 '+a.used+'億円 ・ 実施可 '+a.spendable+'件 ›</small>','carePanel()','careTile')
 }
 // 一覧の表示上限とは独立に、担当範囲の全設備から候補を選ぶ。
-function careCandidates(filter){
- return inventory().filter(a=>!a.x.failed&&!(a.x.careUntil>s.m)&&(!filter||a.line===(filter===2)))
+// 送電線は線路番号、変圧器は変電所と号器番号の組で照合。工事停止前も対象外。
+function replacing(i,id,line){
+ return s.jobs.some(j=>line?j.kind===7&&j.line===id:j.kind===4&&j.i===i&&j.unit===id)
+}
+function careCandidates(filter=0){
+ return inventory().filter(a=>!a.x.failed&&!(a.x.careUntil>s.m)&&(!filter||a.line===(filter===2))&&!replacing(a.i,a.id,a.line))
 }
 function careBatch(filter){
  return careCandidates(filter).filter(a=>{
@@ -1194,12 +1198,14 @@ function prevent(i,id,line,filter=null){
  if(!mine(i)||line&&s.edges[id]?.a!==i)return
  let x=line?s.edges[id]:s.sites[i].units.find(u=>u.id===id)
  if(!x||x.failed||x.careUntil>s.m)return
+ if(replacing(i,id,line))return notify('取替工事中のため予防保全の対象外です')
  let a=careAccount()
  if(!a.spendable)return notify(a.left?'未拘束の事業資金が不足しています':'今年度の予防保全予算を使い切りました')
  applyCare(x,line?x.name:name(i)+' '+id+'号器',a)
  render();if(filter==null)reliabilityPanel();else carePanel(filter)
 }
 function maintenanceButton(x,i,id,line){
+ if(!x.failed&&replacing(i,id,line))return tag('取替工事中 ・ 予防保全対象外','warn')
  return inspectionControl(x,i,id,line)+(x.failed?btn('故障対応を確認','reliabilityPanel()','bad'):x.careUntil>s.m?tag(date(x.careUntil)+'まで保全済'):careAccount().spendable?btn('予防保全　1億円','prevent('+i+','+id+','+line+')'):btn('予防保全の予算を確認','carePanel()'))
 }
 function reliabilityLink(){
@@ -1209,7 +1215,7 @@ function reliabilityLink(){
 }
 function reliabilityPanel(){
  let f=s.fault,r=s.reliability
- let list=inventory().filter(a=>!a.x.failed&&!(a.x.careUntil>s.m)).sort((a,b)=>b.weight-a.weight).slice(0,6)
+ let list=careCandidates().sort((a,b)=>b.weight-a.weight).slice(0,6)
  let loss=incidentLoss()
  let notice=card(tag(loss?'停電見込':'供給維持',loss?'warn':'')+row('供給不足',loss+' MW')+row('月間の不足見込み',fmtMW(current().energy)+' MWh')+row('翌月の補償見込',compensation(current())+' 億円')+btn('需給・需要調整を確認','operationReport()','wide'))+faultList().map((a,k)=>card(row(a.title,a.cause)+row('通常復旧予定',date(a.until))+btn('緊急復旧　追加3億円','restore(true,'+k+')','primary',available()<3)+btn('概略図で確認','locate('+a.i+')','wide'))).join('')+outageBoard()
  modal('設備保全・事故対応',careTile()+notice+row('累計故障 ／ 停電月数',r.failures+' 件 ／ '+r.outageMonths+' か月')+row('新版からの累計不足',fmtMW(r.mwh||0)+' MWh')+row('保全・復旧・補償の累計',r.cost+' 億円')+btn('単一故障時の不足を点検','safety()','wide')+title('予防保全の候補')+'<p>架空の経年と天候から故障しやすい順に6件表示。予防保全で36か月間、故障しやすさを低減します。</p>'+list.map(a=>card(row(a.title,'健全度 '+a.grade)+btn('詳細',a.line?'edge('+a.id+')':'site('+a.i+')')+maintenanceButton(a.x,a.i,a.id,a.line))).join('')+'<small>ゲーム用の月次試算。災害時は最大3設備が同時故障。供給不足3000 MWhごとに1億円の補償（切り上げ）。通常修理は2〜4か月。長期の接続審査は復旧後の容量で判定します。</small>')
@@ -2249,7 +2255,7 @@ if(tab===1)h=applications()
 if(tab===2)h=assets()
 if(tab===3)h=branchPanel()+workBoard()
 if(tab===4)h=accounts()
-page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v25 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===3&&typeof document!=='undefined'){let el=document.getElementById('jobQuery');if(el)el.value=workQuery}if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
+page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v26 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===3&&typeof document!=='undefined'){let el=document.getElementById('jobQuery');if(el)el.value=workQuery}if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
 function resetGame(){if(s.office){if(confirm('現在の地域の進行を初期化しますか？')){let k=s.office;beginOffice(Object.keys(branches).indexOf(k),true)}return}if(confirm('この端末の進行を消去し、初期状態に戻しますか？')){s=init();hour=12;holiday=false;loadMode=false;reading=false;district=0;queueView=0;workTab=0;assetType=0;workArea=companyArea=workQuery=assetText=zone='';layer=0;zoom=1;cx=235;cy=280;focusId=-1;go(0)}}
 // 申請と、既存の予約・工事を同じ時系列で評価する。
 function newCase(){
