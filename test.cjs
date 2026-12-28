@@ -22,14 +22,14 @@ for(let j=0;j<17;j++)next();assert.equal(s.apps[0].state,1);next();assert.equal(
 assert.equal(s.sites[2].c,435)
 s=JSON.parse(localStorage.getItem(key));assert.equal(study().load[2],baseLoad(s,s.sites[2])+110);assert(study().load[2]<355)
 for(let i=0;i<5;i++)go(i)
-s=init();let prior=risk();plan(1,2,6);resolveLand(0,true);for(let i=0;i<42;i++)next();assert.equal(s.edges.length,1107);assert(risk()<prior)
+s=init();let prior=risk();plan(1,2,6);resolveLand(0,true);for(let i=0;i<42;i++)next();assert.equal(s.edges.length,1109);assert(risk()<prior)
 plan(2,9,1);resolveLand(0,true);for(let i=0;i<72;i++)next();assert.equal(s.sites[9].d,120)
 plan(3,9,1);for(let i=0;i<6;i++)next();assert.equal(s.sites[1].d,255);assert.equal(s.sites[9].n,0)
 assert.equal(s.apps[0].state,4)
 s=init();sign(2);assert.equal(study().gen[3],240)
 for(let i=0;i<120;i++)next()
 assert.equal(s.books.length,12);assert(Number.isFinite(s.cash));console.log('All scenarios passed')
-s=init();assert.equal(s.sites.filter(v=>v.n).length,1412);assert.equal(s.edges.length,1106)
+s=init();assert.equal(s.sites.filter(v=>v.n).length,1412);assert.equal(s.edges.length,1108)
 assert.equal(s.sites.filter(v=>v.kv===77&&v.n).length,803)
 let fake={}, documentStub={getElementById(k){return fake[k]??={}}}
 globalThis.document=documentStub
@@ -71,7 +71,7 @@ results('上牧');assert(fake.hits.innerHTML.includes('上牧'))
 let low=s.sites.findIndex(v=>v.code==='北A')
 locate(low);assert(fake.network.innerHTML.includes('木代'));site(low);assert(sheet.innerHTML.includes('77 / 22'))
 plan(0,low);let oldCap=s.sites[low].c;for(let j=0;j<9;j++)next();assert.equal(s.sites[low].c,oldCap+30)
-let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,1106)
+let old=seed();old.apps[1].state=2;old.jobs.push({kind:0,i:2,end:3});s=expand(old);assert.equal(s.apps[1].state,2);assert.equal(s.jobs[0].i,2);assert.equal(expand(s).edges.length,1108)
 console.log('Map layers, zoom, lookup, migration and 77kV passed')
 
 s=init()
@@ -101,8 +101,8 @@ assert.equal(corrected.get('158').join(),'AA,L')
 assert.equal(corrected.get('64').join(),'BE,G')
 let priorSave=copy(s);delete priorSave.revision5;delete priorSave.revision6
 priorSave.edges=priorSave.edges.filter(e=>!corrected.has(String(e.id)))
-assert.equal(expand(expand(priorSave)).edges.length,1106)
-assert.equal(new Set(priorSave.edges.map(e=>String(e.id))).size,1106)
+assert.equal(expand(expand(priorSave)).edges.length,1108)
+assert.equal(new Set(priorSave.edges.map(e=>String(e.id))).size,1108)
 
 setReading(true)
 voltage(500);assert(fake.network.innerHTML.includes('data-junction'))
@@ -486,7 +486,23 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
 }
 {
  s=init();zone='';tab=0;reading=false;district=0;loadMode=false;region('')
- assert.equal(localBanks.length,498);assert.equal(localWires.length,86)
+ let ids=s.sites.flatMap((v,i)=>supplies33(v)?[i]:[])
+ assert.equal(ids.length,83);assert.equal(uniqueStations(ids,s.sites).length,82)
+ for(let [code,rows] of Object.entries(registry)){
+  if(isLine(code))continue
+  for(let [name,kv,low,n,mw] of rows){
+   if(kv!==33&&Number(low)!==33)continue
+   let u=s.sites.find(v=>v.code===code).units.filter(u=>u.low===Number(low))
+   assert.equal(u.length,n,code);assert.equal(u.reduce((t,a)=>t+a.mw,0),mw,code)
+  }
+ }
+ let pre=copy(s);delete pre.voltage27
+ let m=pre.sites.find(v=>v.code==='姫BD')
+ m.n=m.serial=2;m.c=38;m.feed=32;m.units.length=2
+ pre.edges=pre.edges.filter(e=>!['姫89','姫91'].includes(e.id))
+ addUnit(m,0,15,33)
+ expand(expand(pre));assert.equal(m.c,110);assert.equal(m.n,5);assert.equal(pre.edges.length,1108)
+ assert.equal(localBanks.length,498);assert.equal(localWires.length,88)
  assert.equal(mapNodes.length,914);assert.equal(mapLines.length,1020)
  for(let kv of [33,22]){
   voltage(kv);assert.equal(layer,0);assert(!map().includes('voltage('+kv+')'))
@@ -498,7 +514,7 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
    assert(data.lines.every(j=>s.edges[j].kv===kv));assert(map().includes('voltage('+kv+')'))
    localList();assert(!sheet.innerHTML.includes('NaN'))
   }
-  assert.equal(count,kv===33?222:276);region('')
+  assert.equal(count,kv===33?305:276);region('')
  }
  let old=copy(s);delete old.regional18;old.sites=old.sites.filter(v=>v.kv>=77);old.edges=old.edges.filter(e=>e.kv>=77)
  old.jobs=[{kind:0,i:2,begin:0,end:18,cost:24,paid:5,title:'続行'}]
@@ -821,5 +837,43 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  let finished=s.jobs.find(j=>j.kind===4);change(s,finished);s.jobs=s.jobs.filter(j=>j!==finished)
  assert(!replacing(u.i,u.id,false));assert(replacing(e.i,e.id,true))
  console.log('Active transformer and line replacements excluded across all prevention paths, stale previews and reloads passed')
+}
+{
+ s=init();district=0;tab=0;reading=false;zone='';dispatch=null
+ let fake={};globalThis.document={getElementById(k){return fake[k]??={}}}
+ region('姫');voltage(33);localList()
+ assert.equal(sheet.innerHTML.split('豊岡変電所').length,2)
+ assert(sheet.innerHTML.includes('42 MW'));assert(sheet.innerHTML.includes('溝口変電所'))
+ let m=s.sites.findIndex(v=>v.code==='姫BD');locate(m,33)
+ assert.equal(layer,33);assert(fake.network.innerHTML.includes('>溝口<'))
+ assert(placement.姫DE.includes('地域図10'));assert(placement.京K.includes('地域図7'))
+ let [i,k,l]=s.sites.flatMap((v,i)=>tower(i)&&v.area==='京'&&v.kv===33?[i]:[])
+ assert(mergeIssue([i,i]));assert(mergeIssue([i,m]));assert(mergeIssue([i,s.sites.findIndex(v=>v.kv===22)]))
+ let sum=s.sites[i].d+s.sites[k].d+s.sites[l].d
+ s.apps.push({i:k,w:1,state:2,profile:0,name:'移設試験'})
+ towerMenu();assert(sheet.innerHTML.includes('配電塔'))
+ towerMenu(i);sheet.querySelectorAll=()=>[{value:k},{value:l}]
+ towerQuote(i);assert(draft.valid);let end=draft.end
+ order();delete sheet.querySelectorAll
+ assert.equal(s.jobs.length,1);assert(s.sites[k].n);assert(replacing(k,1,false))
+ assert(crewIssue([{kind:0,i:l,n:1}]))
+ let g=future();assert.equal(g.sites[k].n,0);assert.equal(g.sites[i].d,sum)
+ assert.equal(g.apps.at(-1).i,i);assert.equal(g.sites[i].n,3)
+ assert(!g.edges.some(e=>[k,l].includes(e.a)||[k,l].includes(e.b)||e.a===e.b))
+ s=expand(copy(s));s.m=end-1;dispatch=null;next()
+ assert.equal(s.sites[i].n,3);assert.equal(s.sites[k].n,0)
+ assert.equal(expand(copy(s)).sites[i].name,g.sites[i].name)
+ assert(!tower(i));assert(!tower(k));assert.equal(originalGrid.sites[i].merged,undefined)
+ assert.equal(Object.keys(placement).length,498)
+ for(let [key,[d]] of Object.entries(sketch))assert(belongs(key,d),key)
+ for(let [key] of localBanks){let [x,y]=positions[key];assert(x>=0&&x<=470&&y>=0&&y<=560,key)}
+ s=init()
+ let e=s.edges.find(e=>e.id==='奈79'),other=s.edges.at(-1)
+ let job={kind:7,line:s.edges.length-1,i:other.a};s.jobs.push(job)
+ let oldCount=s.edges.length
+ change(s,{i:e.a,merge:[e.a,e.b],n:3,mw:20,end:20})
+ assert(s.edges.length<oldCount);assert.equal(s.edges[job.line],other)
+ assert(!s.edges.some(e=>e.a===e.b))
+ console.log('Regional 33 kV sources, schematic positioning, tower consolidation, contracts and reload passed')
 }
 `,context)
