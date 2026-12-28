@@ -743,4 +743,58 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  assert(!careBatch(0).length);assert.equal(s.reliability.cost,6)
  console.log('Bulk prevention: sorting, filters, scope, confirmation, cancellation, cash, stale selection, persistence and duplicate protection passed')
 }
+{
+ let mem={},fields={}
+ localStorage.setItem=(k,v)=>mem[k]=v;localStorage.getItem=k=>mem[k]??null
+ globalThis.document={getElementById(k){return fields[k]??={}}}
+ s=init();zone='';tab=3;reading=false;render()
+ assert(page.innerHTML.includes('予算の繰越'))
+ let y=fiscal(),initial=s.cash
+ budgetPanel()
+ fillBudget(true);assert.equal(fields.toCare.value,180)
+ fillBudget(false);assert.equal(fields.workOut.value,180);assert.equal(fields.careOut.value,24)
+ assert.equal(remaining(),180);assert.equal(ledger().toCare,undefined)
+ setAllocation(y,0,180,24,false);assert(!branchPanel().includes('NaN'))
+ for(let [k,v] of Object.entries({toCare:10,workOut:40,careOut:4}))document.getElementById(k).value=String(v)
+ document.getElementById('autoCarry').checked=false
+ readAllocation(y,true);readAllocation(y,true)
+ assert.equal(remaining(),130);assert.equal(remaining(y+1),220)
+ assert.equal(careAccount().left,30);assert.equal(careAccount(y+1).left,28)
+ assert.equal(s.cash,initial)
+ for(let n of [-1,1.2,NaN,181])assert(allocation(y,n,0,0).error)
+ assert(allocation(y,0,0,25).error)
+ s=expand(JSON.parse(mem[key]));assert.equal(remaining(),130)
+ queueUnit(2,y+1);assert.equal(remaining(y+1),196)
+ updateBudget(y+1,0);assert.equal(remaining(y+1),16)
+ assert(allocation(y,10,0,4).error)
+ updateBudget(y+1,180)
+ for(let n=0;n<3;n++)next()
+ assert.equal(remaining(),196);assert.equal(careAccount().left,28);assert.equal(ledger().orders,24)
+ carryYear(y);assert.equal(remaining(),196)
+ beginOffice(0);tab=3;y=fiscal();setAllocation(y,10,15,2,true)
+ assert.equal(remaining(),47);assert.equal(careAccount().left,14)
+ let a=inventory().find(a=>!a.line)
+ prevent(a.i,a.id,false,1)
+ assert.equal(careAccount().left,13);assert.equal(s.cash,71)
+ assert(allocation(y,0,0,6).error)
+ ledger().orders=20
+ assert(allocation(y,0,53,0).error)
+ s.m=14;next()
+ assert.equal(remaining(),114);assert.equal(careAccount().cap,21)
+ assert.equal(remaining(y),0);assert.equal(careAccount(y).left,0)
+ assert.equal(ledger().workIn,42);assert.equal(ledger().careIn,15)
+ s=init();zone='';tab=3;dispatch=null;assetType=1;assetList()
+ assert(fields.assetHits.innerHTML.includes('最大融通'))
+ assert(lineOverview(0).includes('1回線停止'))
+ let e=s.edges[0],m=lineStats(0)
+ assert.equal(m.cap,e.c);assert(m.peak>=Math.abs(m.flow))
+ for(let f of [lineGuide,budgetPanel,()=>edge(0),()=>specific(6,e.a,0)]){
+  f();for(let a of sheet.innerHTML.matchAll(/on(?:click|change|input)="([^"]+)"/g))new Function(a[1].replaceAll('&quot;','"'))
+ }
+ assert(sheet.innerHTML.includes('1回線停止時の最大不足'))
+ fromSite.value=String(e.a);toSite.value=String(e.b);quote.dataset={review:'-1'};build(1,e.a,e.b)
+ assert(quote.innerHTML.includes('通常時の経路不足'))
+ assert(lineImpact({normal:15,loss:25},{normal:0,loss:10}).includes('15 MW減らせます'))
+ console.log('Budget allocation, annual carry, reservation guards, persistence and line explanations passed')
+}
 `,context)
