@@ -1112,4 +1112,38 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  s=expand(old);assert.equal(s.apps[0].contribution,16.5);assert.equal(s.apps[1].budget,5.7)
  console.log('Fee by type and MW, automatic cases, preview, override, shrink, joint, negotiation and saves passed')
 }
+{
+ let fields={};globalThis.document={getElementById(k){return fields[k]??={}}}
+ let pick=(key,value)=>fields[key]={value:String(value)}
+ let at=code=>s.sites.findIndex(v=>v.code===code)
+ s=init();tab=3;zone='';dispatch=null;ledger().limit=900
+ let i=at('新京500'),src=at('D')
+ fromSite.value=i;toSite.value=src
+ pick('bankCount',1);pick('sizeChoice',150);pick('transferSite',-1)
+ pick('secondaryKV',275);pick('primaryKV2',275);pick('secondaryKV2',77)
+ build(2,i,src);assert(sheet.innerHTML.includes('2号器の一次電圧'))
+ assert(draft.valid);assert(quote.innerHTML.includes('275 / 77 kV 変圧器'))
+ order();s=expand(copy(s));let job=s.jobs[0];change(s,job);s.jobs=[];s=expand(copy(s))
+ let v=s.sites[i];assert.equal(v.c,150);assert.equal(v.units[1].high,275)
+ s.apps.push({i,w:100,profile:4,receive:77,state:2,name:'DC',start:0})
+ let r=study(),groups=groupsAt(r,i)
+ assert.equal(r.load[i],100);assert.equal(groups.get(275).load,100);assert.equal(groups.get(77).load,100)
+ assert(!study(s,{i,w:60,profile:4,receive:275}).ok)
+ assert(receiptReview(0,s.apps.at(-1),r).includes("上段 275 kV"))
+ let stop=copy(s);stop.sites[i].units[1].off=true;assert(operations(stop).energy>operations(s).energy)
+ let d=current().now,h=hourlyBanks(s,i,d)
+ assert.equal(h.get(275).net,h.get(77).net)
+ assert(unitPanel(i).includes('275 / 77 kV'))
+ v.units[0].off=true;assert(!study(s,{i,w:5,profile:4,receive:77}).ok);delete v.units[0].off
+ specific(5,i,1);assert(!draft.valid);assert(sheet.innerHTML.includes('下段の変圧器'))
+ pick('primaryKV',275);pick('secondaryKV',154);build(0,i)
+ assert(draft.valid);assert.equal(draft.high,275);assert.equal(draft.low,154)
+ let g=future();change(g,draft);let x=g.sites[i];assert.equal(x.c,150)
+ addUnit(x,0,150,77,154);assert.equal(x.c,150)
+ let b=groupsAt(study(g),i,g);assert.equal(b.get(154).load,50);assert.equal(b.get(275).load,100)
+ change(g,{kind:4,i,unit:2,mw:300});assert.equal(x.c,150)
+ queueUnit(i,2027,77,275);assert.equal(s.business.queue[0].high,275)
+ s=expand(copy(s));s.m=3;runQueue();assert.equal(s.jobs[0].high,275);assert.equal(future().sites[i].c,150)
+ console.log('v36 cascade, primary choice, retirement, reservation and save passed')
+}
 `,context)
