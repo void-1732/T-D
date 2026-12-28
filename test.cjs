@@ -135,6 +135,7 @@ console.log('31 sheets, public data, no proximity fallback passed')
 s=init()
 let ids=[77,154,275,500].map(v=>s.sites.findIndex(x=>x.kv===v&&x.n))
 s.edges=s.edges.filter(e=>!ids.includes(e.a)&&!ids.includes(e.b))
+ids.slice(1).forEach((b,j)=>{for(let u of s.sites[b].units)u.low=s.sites[ids[j]].kv})
 ids.slice(1).forEach((b,j)=>s.edges.push({a:ids[j],b,kv:s.sites[ids[j]].kv,c:3000,n:2}))
 let parents=upstream(s).parent
 let route=i=>{let path=[];while(i>=0){path.push(i);assert(path.length<=5);i=parents[i]}return path}
@@ -875,5 +876,40 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  assert(s.edges.length<oldCount);assert.equal(s.edges[job.line],other)
  assert(!s.edges.some(e=>e.a===e.b))
  console.log('Regional 33 kV sources, schematic positioning, tower consolidation, contracts and reload passed')
+}
+{
+ s=init();tab=1;dispatch=null
+ let fake={};globalThis.document={getElementById(k){return fake[k]??={}}}
+ let i=s.sites.findIndex(v=>v.name==='九日市'),v=s.sites[i]
+ v.d=32;let r=study(),parts=unitShares(v,groupsAt(r,i))
+ assert.deepEqual([...parts.values()].map(x=>x.load),[16,16])
+ let sampleHour={h:12,weekend:false,net:{[i]:23}}
+ let actual=runningShares(v,hourlyBanks(s,i,sampleHour))
+ assert.deepEqual([...actual.values()],[11.5,11.5])
+ assert.equal(r.load[i],32);site(i);assert.equal(sheet.innerHTML.split('16 / 19 MW').length,3)
+ assert(!receiptOptions(i).includes('22 kV'));assert(!study(s,{i,w:1,receive:22}).ok)
+ for(let [key,val] of Object.entries({testSite:i,testType:3,testKV:22,testMW:5,testDue:24,testFee:8}))document.getElementById(key).value=String(val)
+ let count=s.apps.length;submitCase();assert.equal(s.apps.length,count)
+ s=init();i=s.sites.findIndex(v=>v.name==='富田'&&receiptLevels(v).includes(22))
+ let a={i,w:23,state:0,receive:22,profile:3,due:60,budget:100,name:'電圧試験'},k=s.apps.push(a)-1
+ let p=assess(k);assert(!p.direct&&p.bundle);assert.equal(p.plan[0].low,22)
+ assert.equal(p.now.over[i],1);assert.equal(firstLimit(a),22)
+ assert(optionsFor(a).every(o=>receiptLevels(s.sites[o.i]).includes(22)))
+ chooseReceipt(k,33);assert.equal(a.receive,22)
+ chooseReceipt(k,6.6);assert(assess(k).direct)
+ chooseReceipt(k,22);contract(k,true,22)
+ assert.equal(a.state,1);assert.equal(s.jobs[0].low,22)
+ let now=groupsAt(study(s,null,false),i),futureGrid=future()
+ for(let d of operations(s).days){
+  let groups=hourlyBanks(s,i,d),actual=runningShares(s.sites[i],groups)
+  assert(Math.abs([...actual.values()].reduce((a,b)=>a+b,0)-d.net[i])<1e-6)
+ }
+ assert.equal(now.get(22).load,47);assert.equal(now.get(6.6).load,31)
+ assert.equal(groupsAt(study(futureGrid),i,futureGrid).get(22).load,48)
+ assert.equal(expand(copy(s)).apps[k].receive,22)
+ s=init();for(let m=1;m<=150;m++){s.m=2*m;newCase()}
+ for(let x of s.apps)assert(receiptLevels(s.sites[x.i]).includes(x.receive),x.name)
+ assert(s.apps.some(x=>x.receive===22))
+ console.log('Voltage eligibility, multi-bank limits, unit balance, negotiation, migration and automatic applications passed')
 }
 `,context)
