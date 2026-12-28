@@ -995,4 +995,30 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  assert.equal(study(expand(copy(s))).bus[a.i],150)
  console.log('v30 coastal generation, direct bus flows, all offices, regional sizes and legacy applications passed')
 }
+{
+ let fields={};globalThis.document={getElementById(k){return fields[k]??={}}}
+ s=init();tab=1;beginOffice(0,true)
+ let at=c=>s.sites.findIndex(v=>v.code===c),i=at('新但500'),j=at('新但77')
+ assert(i>=0&&j>=0)
+ assert(!requestSites(-1,4).includes('但馬新設500'))
+ change(s,{kind:2,i,b:at('D'),mw:300,transfer:-1})
+ change(s,{kind:2,i:j,b:at('姫G'),mw:60,low:6.6})
+ s.sites[i].d=94;s.sites[j].d=22
+ s=expand(copy(s));dispatch=null
+ assert.equal(s.sites[i].c,600);assert.equal(s.sites[j].c,120)
+ customRequest(-1,4);assert(sheet.innerHTML.includes('但馬新設500'));assert(sheet.innerHTML.includes('但馬新設77'))
+ assert(requests(i).includes('データセンター'));assert(!requestSites(-1,3).includes('但馬新設500'))
+ customRequest(i,4);assert(sheet.innerHTML.includes('value="275"'))
+ for(let [id,val] of Object.entries({testSite:i,testType:4,testMW:100,testKV:275,testDue:36,testFee:20}))document.getElementById(id).value=String(val)
+ let count=s.apps.length;submitCase();assert.equal(s.apps.length,count+1)
+ let a=s.apps[count];assert.equal(a.receive,275);assert.equal(study(s,a).load[i]-study().load[i],100)
+ assert(assess(count).direct);assert(!assess(count,{...a,receive:77}).direct)
+ a.i=j;a.receive=6.6
+ movePanel(count);assert(sheet.innerHTML.includes('但馬新設500'));previewMove(count,i)
+ assert(fields.movePreview.innerHTML.includes('6.6 → 275'))
+ moveCase(count,i);assert.equal(a.receive,275);assert.equal(a.i,i)
+ sign(count);assert.equal(a.state,2);s=expand(copy(s));assert.equal(s.apps[count].receive,275)
+ s.apps=[];s.business.serial=3;addMajor(s);assert.equal(s.apps[0].i,i);assert.equal(s.apps[0].receive,275)
+ console.log('Tajima DC new station, voltage changes, contract, reload and major application passed')
+}
 `,context)

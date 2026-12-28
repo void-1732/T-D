@@ -270,8 +270,8 @@ function routeInfo(i,r){
 }
 
 // ゲーム内の申請は既設の二次側母線で受ける。一次側の電圧は受電候補に含めない。
-function receiptLevels(v){
- return [...new Set((v?.units||[]).map(u=>u.low).filter(k=>[6.6,22,33,77].includes(k)))].sort((a,b)=>a-b)
+function receiptLevels(v,profile){
+ return [...new Set((v?.units||[]).map(u=>u.low).filter(k=>([6.6,22,33,77].includes(k)||profile===4&&[154,275].includes(k))))].sort((a,b)=>a-b)
 }
 function defaultLevel(v,w){
  let list=receiptLevels(v),mw=Math.abs(w)
@@ -344,13 +344,13 @@ function unitShares(v,groups){
  }
  return result
 }
-function receiptOptions(i){
- let levels=receiptLevels(s.sites[i])
+function receiptOptions(i,p){
+ let levels=receiptLevels(s.sites[i],p)
  return levels.map(k=>'<option value="'+k+'">'+k+' kV</option>').join('')
 }
 function receiptReview(k,a,r){
  if(largeSource(a)&&plantOK(s.sites[a.i],a))return '<div class="info">'+row('一次母線に直接連系',a.receive+' kV')+row('母線直結の発電合計',r.bus[a.i]+' MW')+'<small>沿岸の仮想計画。送電経路を審査し、配電用変圧器には加算しません。</small></div>'
- let levels=receiptLevels(s.sites[a.i]),groups=groupsAt(r,a.i)
+ let levels=receiptLevels(s.sites[a.i],a.profile),groups=groupsAt(r,a.i)
  let canEdit=!a.state&&!a.revision&&!a.joint&&a.parent==null&&levels.length>1
  let head=(a.scale?row('当初の想定規模',a.scale):'')+row(a.w<0?'連系電圧':'受電電圧',a.receive?a.receive+' kV':'旧契約')
  if(canEdit)head+='<div class="layers">'+levels.map(x=>btn(x+' kV','chooseReceipt('+k+','+x+')',a.receive===x?'sel':'')).join('')+'</div>'
@@ -360,7 +360,7 @@ function receiptReview(k,a,r){
 }
 function chooseReceipt(k,kv){
  let a=s.apps[k]
- if(!a||largeSource(a)||a.state||a.parent!=null||a.joint||a.revision||!receiptLevels(s.sites[a.i]).includes(kv))return
+ if(!a||largeSource(a)||a.state||a.parent!=null||a.joint||a.revision||!receiptLevels(s.sites[a.i],a.profile).includes(kv))return
  a.receive=kv;render();review(k)
 }
 function study(g=s,extra=null,reserve=true,loss=-1,net=null){
@@ -1041,7 +1041,7 @@ function facilityFields(p){
  return p===4?option('dcRamp','稼働計画','初月から全量','半年間は50% → 以降100%'):p===15?option('storageHours','蓄電時間','4時間','2時間')+option('chargeTime','充電開始 ／ 放電は17時から','昼間 10時','夜間 1時')+'<small>例　30 MW × 4時間 ＝ 120 MWh</small>':''
 }
 function requests(i){
- if(i!=null&&!receiptLevels(s.sites[i]).length)return ''
+ if(i!=null&&!receiptLevels(s.sites[i]).length)return receiptLevels(s.sites[i],4).length?btn('＋ データセンター','customRequest('+i+',4)','wide'):''
  return '<div class="choices">'+btn('＋ データセンター','customRequest('+(i??-1)+',4)')+btn('＋ 系統用蓄電池','customRequest('+(i??-1)+',15)')+'</div>'
 }
 function sample(g,h,weekend,skipStorage=false){
@@ -1787,6 +1787,15 @@ function addMajor(g){
  if(!seq&&!g.office&&g.sites[4].n){
   g.apps.push({i:4,w:320,receive:77,profile:4,name:'西神戸 大型データセンター',major:true,received:g.m,due:g.m+48,state:0,budget:48})
   return
+ }
+ // 新設した大容量設備を地域の大型案件でも検討。稼働中・審査中の重複を避ける。
+ if(seq%3===0){
+  let i=g.sites.findIndex((v,j)=>isNewStation(v)&&(!g.office||v.area===g.office)&&receiptLevels(v,4).some(k=>k>=77)&&!g.apps.some(a=>a.i===j&&a.profile===4&&a.state<3))
+  if(i>=0){
+   let v=g.sites[i],receive=receiptLevels(v,4).find(k=>k>=77)
+   g.apps.push({i,receive,profile:4,w:100,name:v.name+' 大型データセンター',major:true,received:g.m,due:g.m+48,state:0,budget:48})
+   return
+  }
  }
  let profile=seq===2?8:seq%3===1?9:3
  if(largeSource({profile})){
@@ -2714,7 +2723,7 @@ if(tab===1)h=applications()
 if(tab===2)h=assets()
 if(tab===3)h=branchPanel()+workBoard()
 if(tab===4)h=accounts()
-page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v30 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===3&&typeof document!=='undefined'){let el=document.getElementById('jobQuery');if(el)el.value=workQuery}if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
+page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v31 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===3&&typeof document!=='undefined'){let el=document.getElementById('jobQuery');if(el)el.value=workQuery}if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
 function resetGame(){if(s.office){if(confirm('現在の地域の進行を初期化しますか？')){let k=s.office;beginOffice(Object.keys(branches).indexOf(k),true)}return}if(confirm('この端末の進行を消去し、初期状態に戻しますか？')){s=init();hour=12;holiday=false;loadMode=false;reading=false;district=0;queueView=0;workTab=0;assetType=0;workArea=companyArea=workQuery=assetText=zone='';layer=0;zoom=1;cx=235;cy=280;focusId=-1;go(0)}}
 // 申請と、既存の予約・工事を同じ時系列で評価する。
 function newCase(){
@@ -2808,20 +2817,32 @@ function confirmDeal(k,mode,bundle){
  if(mode===1&&(!Number.isInteger(early)||early<1))return notify('先行容量を確認してください')
  contract(k,bundle,early,mode===2||mode===1&&!!document.getElementById('earlyDR')?.checked)
 }
+function moveVoltage(a,v){
+ let levels=receiptLevels(v,a.profile)
+ if(levels.includes(a.receive))return a.receive
+ if(a.profile===4)return levels.find(k=>k>=77||limitMW(k)>=a.w)
+}
 function optionsFor(a,area){
  let v=s.sites[a.i],r=study()
- return s.sites.flatMap((x,i)=>x.n&&mine(i)&&!x.excluded&&siteKey(x.code)!==siteKey(v.code)&&x.kv===v.kv&&(!a.receive||receiptLevels(x).includes(a.receive))&&(!area||x.area===area)?[{i,space:a.receive?groupsAt(r,i).get(a.receive).on-groupsAt(r,i).get(a.receive).load:reserveCapacity(i)-r.load[i]}]:[]).sort((l,r)=>r.space-l.space)
+ return s.sites.flatMap((x,i)=>{
+  if(!x.n||!mine(i)||x.excluded||siteKey(x.code)===siteKey(v.code)||area&&x.area!==area||a.profile!==4&&x.kv!==v.kv)return []
+  let receive=moveVoltage(a,x)
+  if(!receive&&a.receive)return []
+  let bank=groupsAt(r,i).get(receive)
+  return [{i,receive,space:bank?bank.on-bank.load:reserveCapacity(i)-r.load[i]}]
+ }).sort((l,r)=>(a.profile===4?Number(isNewStation(s.sites[r.i]))-Number(isNewStation(s.sites[l.i])):0)||r.space-l.space)
 }
 function movePanel(k,area=s.sites[s.apps[k].i].area){
  let a=s.apps[k];if(!negotiable(a)||a.state)return
  let list=optionsFor(a,area)
- modal('接続先変更',row('現在',label(a.i))+row('受電電圧',(a.receive??defaultLevel(s.sites[a.i],a.w))+' kV')+row('申請容量',a.w+' MW')+'<label>候補エリア<select onchange="movePanel('+k+',this.value)">'+areaOptions(area)+'</select></label><small>同じ電圧の変電所を地点の余力順に表示。選択後に上位系統も審査します。</small>'+
- (list.length?'<select aria-label="提案する変電所" onchange="previewMove('+k+',+this.value)">'+list.map(x=>'<option value="'+x.i+'">'+label(x.i)+'　余力 '+x.space+' MW</option>').join('')+'</select><div id="movePreview"></div>':'<p>同電圧の候補がありません。別のエリアを選んでください。</p>')+backReview(k))
+ let omitted=a.profile===4?s.sites.flatMap((v,i)=>isNewStation(v)&&mine(i)&&i!==a.i&&(!area||area===v.area)&&!moveVoltage(a,v)?[v.name+'（二次側 '+receiptLevels(v,4).join(' / ')+' kV）は '+a.w+' MW の変更先に対応していません。']:[]):[]
+ modal('接続先変更',row('現在',label(a.i))+row('受電電圧',(a.receive??defaultLevel(s.sites[a.i],a.w))+' kV')+row('申請容量',a.w+' MW')+'<label>候補エリア<select onchange="movePanel('+k+',this.value)">'+areaOptions(area)+'</select></label><small>'+(a.profile===4?'新設地点を優先。受電電圧の変更を含めて提案します。':'同じ電圧の変電所を余力順に表示。')+'選択後に上位系統も審査します。</small>'+
+ (list.length?'<select aria-label="提案する変電所" onchange="previewMove('+k+',+this.value)">'+list.map(x=>'<option value="'+x.i+'">'+(isNewStation(s.sites[x.i])?'【新設】':'')+label(x.i)+' → '+x.receive+' kV　余力 '+x.space+' MW</option>').join('')+'</select><div id="movePreview"></div>':'<p>受電条件に合う候補がありません。</p>')+omitted.map(t=>'<p>'+t+'</p>').join('')+backReview(k))
  if(list.length)previewMove(k,list[0].i)
 }
 function previewMove(k,i){
- let a=s.apps[k],alt={...a,i},p=assess(k,alt),other=s.sites[a.i].area!==s.sites[i].area
- document.getElementById('movePreview').innerHTML='<div class="info">'+row(areas[s.sites[i].area][0],name(i))+row('先行可能な上限',firstLimit(alt)+' MW')+row('全量接続',p.direct||p.bundle?date(p.ready??p.finish):'要調整')+row('増設案の工費',p.cost+' 億円')+(p.now.reason?'<p>'+p.now.reason+'</p>':'')+'</div><small>変更は1回限りです。変更後は審査待ちに戻ります。'+(other?'地域を移ると元の地域は進出機会を失います。':'')+'</small>'+btn('この地点に変更して再審査','moveCase('+k+','+i+')','primary')
+ let a=s.apps[k],alt={...a,i,receive:moveVoltage(a,s.sites[i])},p=assess(k,alt),other=s.sites[a.i].area!==s.sites[i].area
+ document.getElementById('movePreview').innerHTML='<div class="info">'+row(areas[s.sites[i].area][0],name(i))+row('受電電圧',a.receive===alt.receive?alt.receive+' kV':a.receive+' → '+alt.receive+' kV')+row('先行可能な上限',firstLimit(alt)+' MW')+row('全量接続',p.direct||p.bundle?date(p.ready??p.finish):'要調整')+row('増設案の工費',p.cost+' 億円')+(p.now.reason?'<p>'+p.now.reason+'</p>':'')+'</div><small>変更は1回限りです。変更後は審査待ちに戻ります。'+(other?'地域を移ると元の地域は進出機会を失います。':'')+'</small>'+btn('この地点に変更して再審査','moveCase('+k+','+i+')','primary')
 }
 function relocate(a,i){
  let old=a.i
@@ -2831,7 +2852,8 @@ function relocate(a,i){
 }
 function moveCase(k,i){
  let a=s.apps[k];if(!negotiable(a)||a.state||a.proposed||!optionsFor(a).some(x=>x.i===i))return
- a.proposed=true;answer(a,'接続先変更　'+relocate(a,i));render();review(k)
+ let receive=moveVoltage(a,s.sites[i]),note=receive!==a.receive?' ／ 受電 '+a.receive+' → '+receive+' kV':''
+ a.receive=receive;a.proposed=true;answer(a,'接続先変更　'+relocate(a,i)+note);render();review(k)
 }
 function delayPanel(k){
  let a=s.apps[k];if(!negotiable(a)||a.state||a.delayed)return
@@ -2844,7 +2866,7 @@ function delayCase(k,m){
  s.talkSeed=((s.talkSeed??(1732+s.m*97+k*313))*1664525+1013904223)>>>0
  let t=m+'か月延期 ／ 新希望月 '+date(a.due)
  if(s.talkSeed/4294967296*100<delayRisk(m)){
-  let alt=optionsFor(a).find(x=>s.sites[x.i].area!==s.sites[a.i].area&&x.space>=a.w&&study(s,{...a,i:x.i}).ok)
+  let alt=optionsFor(a).find(x=>x.receive===a.receive&&s.sites[x.i].area!==s.sites[a.i].area&&x.space>=a.w&&study(s,{...a,i:x.i}).ok)
   if(alt)t+=' ／ 他地域へ移転　'+relocate(a,alt.i)
   else{a.state=3;t+=' ／ 移転先が見つからず辞退';lostCases()}
  }
@@ -2909,7 +2931,7 @@ function assess(k,a=s.apps[k]){
   if(ready!==null)ready=Math.max(ready,a.notBefore)
   finish=Math.max(finish,a.notBefore)
  }
- let blocked=a.state!==0||a.due<s.m||(largeSource(a)?!plantOK(s.sites[a.i],a):!!(a.receive&&!receiptLevels(s.sites[a.i]).includes(a.receive)))||s.jobs.some(j=>j.kind===3)
+ let blocked=a.state!==0||a.due<s.m||(largeSource(a)?!plantOK(s.sites[a.i],a):!!(a.receive&&!receiptLevels(s.sites[a.i],a.profile).includes(a.receive)))||s.jobs.some(j=>j.kind===3)
  let share=Math.round(cost*(a.share??25)/100),accept=share<=a.budget
  return {now,check,ready,plan,cost,after,finish,space,share,accept,
  direct:!blocked&&check.ok&&ready!==null&&ready<=a.due,
@@ -2951,7 +2973,7 @@ function revise(k,action){
   }else if(!largeSource(a)&&a.parent==null&&amount(a)>4&&!a.shrunk){
    if(a.parts){a.parts.forEach(x=>x.w=Math.sign(x.w)*Math.ceil(amount(x)*.75));a.w=a.parts.reduce((t,x)=>t+x.w,0)}else a.w=Math.sign(a.w)*Math.ceil(amount(a)*.75);a.shrunk=true;a.answer=issue+' ／ 申請容量を縮小'
   }else if(!largeSource(a)&&a.parent==null&&!a.moved){
-   let v=s.sites[a.i],alt=s.sites.findIndex((b,i)=>i!==a.i&&b.n&&b.area===v.area&&b.kv===v.kv&&(!a.receive||receiptLevels(b).includes(a.receive))&&b.c-b.d>amount(a))
+   let v=s.sites[a.i],alt=s.sites.findIndex((b,i)=>i!==a.i&&b.n&&b.area===v.area&&b.kv===v.kv&&(!a.receive||receiptLevels(b,a.profile).includes(a.receive))&&b.c-b.d>amount(a))
    if(alt>=0){a.i=alt;a.moved=true;a.answer=issue+' ／ 連系先を'+name(alt)+'に変更'}
    else{a.state=3;a.answer=issue+' ／ 申請者が辞退'}
   }else{a.state=3;a.answer=issue+' ／ 申請者が辞退'}
@@ -3059,13 +3081,28 @@ function plantRequest(i,p){
  '<label>出力（'+lo+'〜'+hi+' MW）<input type="number" id="testMW" min="'+lo+'" max="'+hi+'" value="'+(p===8?900:kv===154?150:350)+'"></label>'+
  '<label>希望月（何か月後）<input type="number" min="1" max="120" id="testDue" value="'+(p===8?120:60)+'"></label><input type="hidden" id="testFee" value="80"><p id="requestMsg"></p>'+btn('登録して審査する','submitCase()','primary'))
 }
-function customRequest(i=-1,p=0){
- if(!mine(i)||!receiptLevels(s.sites[i]).length){
-  if(i>=0&&mine(i))return modal('模擬申請','この地点には6.6・22・33・77 kVの二次側設備がありません。')
-  i=s.sites.findIndex((v,k)=>mine(k)&&v.n&&receiptLevels(v).length)
+function isNewStation(v){return v.n>0&&v.code?.startsWith('新')}
+function requestSites(i,p){
+ return s.sites.flatMap((v,k)=>mine(k)&&v.n&&!v.excluded&&receiptLevels(v,p).length?[k]:[])
+ .sort((a,b)=>Number(isNewStation(s.sites[b]))-Number(isNewStation(s.sites[a])))
+ .map(k=>'<option value="'+k+'" '+(k===i?'selected':'')+'>'+(isNewStation(s.sites[k])?'【新設】':'')+label(k)+' → '+receiptLevels(s.sites[k],p).join(' / ')+' kV</option>').join('')
+}
+function refreshRequest(typeChanged){
+ let site=document.getElementById('testSite'),p=+document.getElementById('testType').value
+ if(typeChanged){
+  site.innerHTML=requestSites(+site.value,p)
+  document.getElementById('facilityOptions').innerHTML=facilityFields(p)
  }
- let opts=s.sites.map((v,k)=>mine(k)&&v.n&&receiptLevels(v).length?'<option value="'+k+'" '+(k===i?'selected':'')+'>'+label(k)+'</option>':'').join('')
- modal(p===4||p===15?kinds[p]+'の模擬申請':'模擬申請を追加',coastalChoices()+'<p>火力・原子力は沿岸の大規模計画でのみ受付。その他の模擬容量は自由設定です。模擬案件も契約・工事はゲームに反映されますが、進出や見送りによる地域指数の直接加減はありません。</p><label>連系先<select id="testSite" onchange="document.getElementById(&quot;testKV&quot;).innerHTML=receiptOptions(+this.value)">'+opts+'</select></label><label>受電電圧<select id="testKV">'+receiptOptions(i)+'</select></label><label>用途・電源<select id="testType" onchange="facilityOptions.innerHTML=facilityFields(+this.value)">'+kinds.map((t,k)=>k===8||k===9?'':'<option value="'+k+'" '+(p===k?'selected':'')+'>'+t+'</option>').join('')+'</select></label><div id="facilityOptions">'+facilityFields(p)+'</div><label>容量（MW）<input type="number" min="1" max="5000" id="testMW" value="'+(p===4?100:30)+'"></label><label>希望月（何か月後）<input type="number" min="1" max="120" id="testDue" value="24"></label><label>負担金の上限（億円）<input type="number" min="0" max="500" id="testFee" value="8"></label><p id="requestMsg"></p>'+btn('登録して審査する','submitCase()','primary'))
+ document.getElementById('testKV').innerHTML=receiptOptions(+site.value,p)
+}
+function customRequest(i=-1,p=0){
+ if(!mine(i)||!receiptLevels(s.sites[i],p).length){
+  if(i>=0&&mine(i))return modal('模擬申請','この用途で受電できる二次側設備がありません。')
+  i=s.sites.findIndex((v,k)=>mine(k)&&v.n&&!v.excluded&&receiptLevels(v,p).length&&isNewStation(v))
+  if(i<0)i=s.sites.findIndex((v,k)=>mine(k)&&v.n&&!v.excluded&&receiptLevels(v,p).length)
+ }
+ let opts=requestSites(i,p)
+ modal(p===4||p===15?kinds[p]+'の模擬申請':'模擬申請を追加',coastalChoices()+'<p>火力・原子力は沿岸の大規模計画でのみ受付。その他の模擬容量は自由設定です。模擬案件も契約・工事はゲームに反映されますが、進出や見送りによる地域指数の直接加減はありません。</p><label>連系先<select id="testSite" onchange="refreshRequest(false)">'+opts+'</select></label><label>受電電圧<select id="testKV">'+receiptOptions(i,p)+'</select></label><label>用途・電源<select id="testType" onchange="refreshRequest(true)">'+kinds.map((t,k)=>k===8||k===9?'':'<option value="'+k+'" '+(p===k?'selected':'')+'>'+t+'</option>').join('')+'</select></label><div id="facilityOptions">'+facilityFields(p)+'</div><label>容量（MW）<input type="number" min="1" max="5000" id="testMW" value="'+(p===4?100:30)+'"></label><label>希望月（何か月後）<input type="number" min="1" max="120" id="testDue" value="24"></label><label>負担金の上限（億円）<input type="number" min="0" max="500" id="testFee" value="8"></label><p id="requestMsg"></p>'+btn('登録して審査する','submitCase()','primary'))
 }
 function submitCase(){
  let [i,profile,mw,due,budget]=['testSite','testType','testMW','testDue','testFee'].map(k=>{let v=document.getElementById(k).value;return v===''?NaN:Number(v)})
@@ -3073,7 +3110,7 @@ function submitCase(){
  let k=s.apps.length,a={i,profile,demo:true,w:profile>=8?-mw:mw,due:s.m+due,budget,state:0,name:name(i)+' '+kinds[profile]+' 模擬案件 '+(k+1)}
  a.receive=optionNumber('testKV',defaultLevel(s.sites[i],mw))
  if(largeSource(a)&&!plantOK(s.sites[i],a)){document.getElementById('requestMsg').textContent='沿岸の連系点・電圧・出力範囲を確認してください。';return}
- if(!mine(i)||!largeSource(a)&&!receiptLevels(s.sites[i]).includes(a.receive)){document.getElementById('requestMsg').textContent='この地点に指定の受電電圧はありません。';return}
+ if(!mine(i)||!largeSource(a)&&!receiptLevels(s.sites[i],profile).includes(a.receive)){document.getElementById('requestMsg').textContent='この地点に指定の受電電圧はありません。';return}
  if(profile===4)a.ramp=!!optionNumber('dcRamp',0)
  if(profile===15){a.hours=optionNumber('storageHours',0)?2:4;a.night=!!optionNumber('chargeTime',0)}
  s.apps.push(a);log(a.name+' 申請受付');queueView=0;lostCases();render();review(k)
