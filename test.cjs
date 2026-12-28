@@ -175,13 +175,13 @@ assert.equal(s.cash,159);assert(condition(item.x)>initialGrade)
 s.m+=36;assert(condition(item.x)<=initialGrade)
 s=init()
 failAsset(inventory().find(a=>!a.line&&a.i===2&&a.id===1))
-assert.equal(s.fault.loss,45);assert.equal(reserveCapacity(2),142);assert.equal(s.cash,156)
-render();s=expand(JSON.parse(localStorage.getItem(key)));assert.equal(incidentLoss(),45);reliabilityPanel()
+assert.equal(s.fault.loss,76);assert.equal(reserveCapacity(2),142);assert.equal(s.cash,156)
+render();s=expand(JSON.parse(localStorage.getItem(key)));assert.equal(incidentLoss(),76);reliabilityPanel()
 assert(sheet.innerHTML.includes('停電見込'))
 for(let j=0;j<3;j++)next()
 assert.equal(s.fault,null);assert.equal(s.reliability.outageMonths,3)
-assert.equal(s.reliability.cost,10);assert.equal(reserveCapacity(2),285)
-assert.equal(s.books.reduce((n,b)=>n+b.repair,0),10)
+assert.equal(s.reliability.cost,23);assert.equal(reserveCapacity(2),285)
+assert.equal(s.books.reduce((n,b)=>n+b.repair,0),23)
 s=init();failAsset(inventory().find(a=>a.line&&a.id===0))
 assert(s.edges[0].failed);let before=s.cash;restore(true);restore(true)
 assert.equal(s.cash,before-3);assert(!s.edges[0].failed);assert(!s.fault)
@@ -229,7 +229,7 @@ s=init();tab=4;zone=''
 busCheck(2,1);next();assert(s.sites[2].units[0].busStop);assert.equal(reserveCapacity(2),142);next();assert(!s.sites[2].units[0].busStop);assert.equal(reserveCapacity(2),285);s=init()
 let unit=s.sites[2].units[0]
 changeSwitch(2,1,1);assert(!unit.isolated)
-changeSwitch(2,1,0);assert.equal(incidentLoss(),45)
+changeSwitch(2,1,0);assert.equal(incidentLoss(),76)
 changeSwitch(2,1,1);changeSwitch(2,1,0);assert(unit.open)
 changeSwitch(2,1,2);assert.equal(busOf(unit),2)
 changeSwitch(2,1,1);changeSwitch(2,1,0);assert.equal(incidentLoss(),0)
@@ -954,5 +954,45 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  fromSite.value=from;toSite.value=src;build(2,from,src);assert.equal(draft.transfer,-1)
  change(s,draft);assert.equal(s.sites[src].d,d);assert.equal(s.edges.at(-1).kv,275)
  console.log('Switchyards, route continuity, v28 migration and cross-office trunk construction passed')
+}
+{
+ s=init();tab=1
+ let old=copy(s);delete old.siting30
+ let i=old.sites.findIndex(v=>v.name==='八鹿')
+ assert(i>0)
+ let cases=[[9,-8],[8,-12],[1,30],[3,24],[9,-8]].map(([profile,w],j)=>({profile,w,i,receive:6.6,state:j===4?2:0,name:'旧案件 #'+(44+j),due:50}))
+ old.apps.push(...cases)
+ let score=economy();s=expand(old);lostCases()
+ assert.equal(economy(),score);assert(s.apps.slice(-5,-1).every(a=>a.invalidSite&&a.counted&&a.state===3))
+ assert.equal(s.apps.at(-1).state,2)
+ assert.equal(expand(copy(s)).apps.filter(a=>a.invalidSite).length,4)
+ let seen=new Set()
+ for(let office of Object.keys(branches)){
+  s=init();s.office=office;branchSetup(s);s.apps=[];s.sequence=0;s.business.serial=0
+  for(let j=1;j<=64;j++){s.m=j*2;newCase();if(j%3===0)factoryCase();if(j%12===0)addMajor(s)}
+  for(let a of s.apps){
+   let v=s.sites[a.i];assert.equal(v.area,office)
+   if(largeSource(a)){
+    assert(plantOK(v,a));assert.equal(a.receive,v.kv);seen.add(a.receive)
+    assert(!['但','奈','滋'].includes(office))
+    let r=study(s,a);assert.equal(r.bus[a.i],-a.w);assert.equal(r.gen[a.i],0)
+    if(a.profile===8)assert.equal(v.code,'AX')
+   }else{
+    assert(receiptLevels(v).includes(a.receive));assert(amount(a)<=limitMW(a.receive))
+    if(office==='但'&&a.profile===1)assert(a.w<=2)
+   }
+  }
+ }
+ assert(seen.has(154)&&seen.has(275))
+ s=init();s.office='南';branchSetup(s);s.apps=[];s.business.serial=7
+ addMajor(s)
+ let a=s.apps[0];assert.equal(a.receive,154);assert.equal(a.profile,9)
+ assert(!assess(0,{...a,i,receive:6.6,w:-8}).direct)
+ review(0);assert(sheet.innerHTML.includes('一次母線に直接連系'))
+ let before=operations(s);sign(0);assert.equal(a.state,2)
+ let after=operations(s);assert(after.days[12].gen>before.days[12].gen)
+ assert.equal(after.peak[a.i],before.peak[a.i])
+ assert.equal(study(expand(copy(s))).bus[a.i],150)
+ console.log('v30 coastal generation, direct bus flows, all offices, regional sizes and legacy applications passed')
 }
 `,context)
