@@ -1083,4 +1083,33 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  assert.equal(s.jobs[0].low,77);assert.equal(future().sites[at('D')].units.at(-1).low,77)
  console.log('500 kV secondary options, mixed commissioning, feeder links, DC limits and long-term reservations passed')
 }
+{
+ s=init();tab=1;dispatch=null
+ let fields={};globalThis.document={getElementById(k){return fields[k]??={}}}
+ let set=o=>{for(let [k,v] of Object.entries(o))document.getElementById(k).value=String(v)}
+ for(let p=0;p<kinds.length;p++){
+  assert(feeLimit(p,1)>0);assert(feeLimit(p,50)<feeLimit(p,100))
+  assert.equal(feeLimit(p,50),feeLimit(p,-50))
+ }
+ for(let k=1;k<=32;k++){s.m=k*2;newCase();if(k%3===0)factoryCase();if(k%8===0)addMajor(s)}
+ for(let a of s.apps)assert.equal(a.budget,feeLimit(a.profile,a.w),a.name)
+ s=init();customRequest(2,4)
+ assert(sheet.innerHTML.includes('15 億円'));assert(sheet.innerHTML.includes('oninput="refreshFee()"'))
+ set({testSite:2,testType:4,testMW:50,testKV:77,testDue:40,testFee:8})
+ refreshFee();assert.equal(fields.testFee.value,7.5)
+ set({testType:3});refreshRequest(true);assert.equal(fields.testFee.value,5)
+ set({testMW:100});refreshFee();submitCase();let a=s.apps.at(-1)
+ assert.equal(a.budget,10);assert(!a.manualFee);assert(sheet.innerHTML.includes('申請者の負担金上限'))
+ fields.feeManual.checked=true;set({testFee:1.25});refreshFee();submitCase()
+ assert.equal(s.apps.at(-1).budget,1.25);assert.equal(expand(copy(s)).apps.at(-1).budget,1.25)
+ fields.feeManual.checked=false;let i=s.sites.findIndex(v=>v.code==='CW')
+ plantRequest(i,9);assert(sheet.innerHTML.includes('19.5 億円'))
+ set({testSite:i,testType:9,testKV:154,testMW:200});refreshFee();submitCase();assert.equal(s.apps.at(-1).budget,26)
+ s=init();revise(0,100);revise(0,'reply');assert.equal(s.apps[0].budget,feeLimit(4,83))
+ s=init();s.apps.push({...s.apps[0],name:'追加',profile:3,w:10,budget:1});revise(0,'joint');assert.equal(s.apps[0].budget,17.5)
+ s=init();revise(0,'limit');assert.equal(assess(0).share,16.5);contract(0,true);assert.equal(s.apps[0].contribution,16.5)
+ let old=copy(s);old.apps[1].budget=99
+ s=expand(old);assert.equal(s.apps[0].contribution,16.5);assert.equal(s.apps[1].budget,5.7)
+ console.log('Fee by type and MW, automatic cases, preview, override, shrink, joint, negotiation and saves passed')
+}
 `,context)
