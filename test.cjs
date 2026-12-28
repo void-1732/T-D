@@ -1021,4 +1021,26 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  s.apps=[];s.business.serial=3;addMajor(s);assert.equal(s.apps[0].i,i);assert.equal(s.apps[0].receive,275)
  console.log('Tajima DC new station, voltage changes, contract, reload and major application passed')
 }
+{
+ let fields={};globalThis.document={getElementById(k){return fields[k]??={}}}
+ s=init();tab=1;beginOffice(0,true);s.m=yearStart(2050);ledger().limit=110
+ let i=s.sites.findIndex(v=>v.area==='但'&&v.kv===500&&v.n)
+ s.cash=50
+ let job={kind:0,i,cost:25,paid:5,begin:s.m,end:s.m+10,title:'既存の増設',n:1}
+ s.jobs=[job];assert.equal(available(),30);assert.equal(funding(42).gap,12);assert.equal(funding(42).months,2)
+ assert.equal(funding(42,12).gap,0)
+ let text32=fundingView(42)
+ for(let t of ['110 億円','50 億円','20 億円','30 億円','12 億円','2050年6月','既存の増設'])assert(text32.includes(t),t)
+ s.m+=3;fund(job);assert.equal(available(),30)
+ s.m=yearStart(2050);s.jobs=[];s.cash=30
+ fromSite.value=i;fields.sizeChoice={value:'300'};fields.bankCount={value:'1'}
+ build(0,i);assert.equal(draft.cost,42);assert(!draft.valid)
+ assert(quote.innerHTML.includes('再見積もり'));assert(quote.innerHTML.includes('初回支払</span><b>8 億円'))
+ order();assert.equal(s.jobs.length,0);resizeQuote(150,1);assert.equal(draft.cost,24);assert(draft.valid)
+ assert.equal(s.cash,30);assert.equal(s.jobs.length,0)
+ order();assert.equal(available(),6);assert.equal(remaining(),86)
+ assert.equal(funding(90).limitGap,4);assert.equal(funding(90).gap,84)
+ assert(fundingView(90).includes('年度をまたぐ'))
+ console.log('Funding breakdown, held cash, installments, fiscal rollover and smaller quote passed')
+}
 `,context)
