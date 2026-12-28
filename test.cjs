@@ -1146,4 +1146,32 @@ console.log('Switchgear, inspections, compound disasters, migration, design choi
  s=expand(copy(s));s.m=3;runQueue();assert.equal(s.jobs[0].high,275);assert.equal(future().sites[i].c,150)
  console.log('v36 cascade, primary choice, retirement, reservation and save passed')
 }
+{
+ s=init();tab=4;dispatch=null
+ for(let mode of ['all','office']){
+  if(mode==='office')beginOffice(0,true)
+  let zones=townStatus(),html=regionalBoard()
+  assert.equal(Object.keys(zones).length,s.office?9:8)
+  assert.equal(html.split('負荷上限（合計）').length-1,Object.keys(zones).length)
+  for(let [k,z] of Object.entries(zones)){
+   let local=s.sites.filter(v=>v.n&&v.area===k)
+   assert.equal(z.capacity,local.reduce((n,v)=>n+v.c,0))
+   assert(html.includes(regionTotals(z)))
+   regionView(k);assert(sheet.innerHTML.includes(regionTotals(z)))
+  }
+  let k=s.office||'姫',i=s.sites.findIndex(v=>v.area===k&&v.n&&v.units.some(u=>u.low===6.6)),v=s.sites[i]
+  let before=zones[k],unit=v.units[0]
+  unit.off=true
+  let app={i,receive:6.6,profile:3}
+  s.apps.push({...app,w:10,state:2},{...app,w:15,state:1,early:4},{...app,w:5,state:1},{...app,w:-3,state:2,profile:15},{...app,w:-2,state:2,profile:12})
+  dispatch=null
+  let after=townStatus()
+  assert.equal(after[k].mw,before.mw+17)
+  assert.equal(after[k].capacity,before.capacity-unit.mw)
+  for(let other of Object.keys(zones))if(other!==k)assert.equal(after[other].mw,zones[other].mw)
+  delete unit.off
+  assert.equal(townStatus()[k].capacity,before.capacity)
+ }
+ console.log('v37 regional totals: all areas, AI, modal, partial loads, storage and outages passed')
+}
 `,context)

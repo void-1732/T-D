@@ -45,6 +45,12 @@ dialog select{width:100%;border:1px solid #c4d8df;margin:7px 0;font-size:16px}
 .careTile{display:block;width:100%;text-align:left;padding:12px;border-radius:10px}.careTile b{display:block;margin:4px 0;font-size:17px}.branchGrid .careTile,.careTile{background:#e6f1ff;color:#174e83}.branchGrid .careTile small,.careTile small{color:#315b82}@media(min-width:760px){.branchGrid{grid-template-columns:repeat(3,1fr)}}
 .advice{border-left:4px solid #c77318}.advice button small{display:block;color:inherit;margin-top:4px}.advice .row{flex-wrap:wrap}
 .budgetLink{background:#e3f4ef;color:#075849;font-weight:700;margin:6px 0}.fundRow{display:grid;grid-template-columns:1fr 85px;align-items:center;gap:8px;font-size:14px}.fundRow input{min-width:0;text-align:right;margin:5px 0}.wirePath{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;text-align:center;border-radius:12px;padding:14px 8px;background:#e8f6f2;color:#124f49;margin:10px 0;overflow-wrap:anywhere}.wirePath span{font-weight:bold;color:#007760;font-size:16px}.wireAction small{display:block;color:inherit;font-weight:400;margin-top:4px}
+.regionTotals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0;font-variant-numeric:tabular-nums}
+.regionTotals>span{background:#edf5f5;padding:9px 4px;text-align:center;border-radius:10px}
+.regionTotals small{display:block;font-size:12px;color:#48636d}
+.regionTotals strong{display:block;font-size:clamp(16px,4vw,19px);color:#10363e}
+.regionTotals>span:first-child{background:#def5ec}
+.regionTotals>span:first-child strong{color:#00644f}
 </style>
 <header id="topbar"></header><main id="page"></main><nav id="tabs"></nav><dialog id="sheet"></dialog><div id="toast" role="status"></div>
 <script src="public-grid.js"></script><script>
@@ -1809,15 +1815,20 @@ function lostCases(){
  }
 }
 function townStatus(o=current()){
- let r=study(s,null,false),zones=Object.fromEntries(Object.keys(s.towns).map(k=>[k,{peak:0,tight:0,at:-1,sites:[],mw:0}]))
+ let r=study(s,null,false),zones=Object.fromEntries(Object.keys(s.towns).map(k=>[k,{peak:0,tight:0,at:-1,sites:[],mw:0,capacity:0,installed:0}]))
  s.sites.forEach((v,i)=>{
   if(!v.n)return
-  let z=zones[v.area],ratio=Math.max(r.load[i],o.peak[i])/Math.max(1,reserveCapacity(i))
+  let z=zones[v.area],cap=reserveCapacity(i),ratio=Math.max(r.load[i],o.peak[i])/Math.max(1,cap)
+  z.capacity+=cap;z.installed+=v.c
   if(ratio>z.peak){z.peak=ratio;z.at=i}
   if(ratio>=.9){z.tight++;z.sites.push({i,ratio})}
   z.mw+=baseLoad(s,v)
  })
- for(let a of s.apps)if(a.w>0&&liveMW(a))zones[s.sites[a.i].area].mw+=liveMW(a)
+ // 上位に流れる契約分は接続地域で一度だけ集計。蓄電池は充電側を計上。
+ for(let a of s.apps)if(a.w>0||a.profile===15){
+  let mw=liveMW(a)
+  if(mw)zones[s.sites[a.i].area].mw+=mw
+ }
  return zones
 }
 function tightCount(z){if(s.office)return z[s.office].tight;return Object.values(z).reduce((n,x)=>n+x.tight,0)}
@@ -1902,18 +1913,22 @@ function trendChart(t){
  let data=[...t.history,t.index]
  return card(row('過去の年末値と現在',t.index.toFixed(1))+'<div class="trajectory">'+data.map((x,i)=>'<div><small>'+x.toFixed(1)+'</small><i style="height:'+Math.max(4,Math.min(70,35+(x-100)*2))+'px"></i><small>'+(i===data.length-1?'現在':2027+Math.floor(s.m/12)-t.history.length+i)+'</small></div>').join('')+'</div><small>100を基準にした指数。地域や工場はゲーム内の設定です。</small>')
 }
+function regionTotals(z){
+ let value=(label,mw)=>'<span><small>'+label+'</small><strong>'+mw.toLocaleString('ja-JP')+' MW</strong></span>'
+ return '<div class="regionTotals">'+value('負荷量（合計）',z.mw)+value('負荷上限（合計）',z.capacity)+'</div>'
+}
 function regionView(k){
  let z=townStatus()[k],t=s.towns[k]
- modal(areas[k][0]+' ／ 供給計画',row('地域経済指数',t.index.toFixed(2))+row('人口指数',t.pop.toFixed(2))+row('人口の基準変化',t.trend+' ポイント／年')+row('地域需要の目安',z.mw+' MW')+row('進出工場 ／ 撤退',t.started+' ／ '+t.closed+' 件')+row('接続見送り',t.lost+' 件')+row('地域内の連続逼迫',t.stress+'か月')+plantWatch(k)+(t.last?card(t.last):'')+title('地域経済の推移')+trendChart(t)+title('負荷率90%以上の設備')+(z.sites.sort((a,b)=>b.ratio-a.ratio).map(a=>btn(row(label(a.i),(100*a.ratio).toFixed(1)+' % ›'),'site('+a.i+')','card')).join('')||card('現在、逼迫している設備はありません'))+title('地域の申請')+(pending().filter(a=>s.sites[a.i].area===k).map(appCard).join('')||card('未回答の申請はありません'))+btn('地域の概略図へ',"go(0);region('"+k+"')",'wide'))
+ modal(areas[k][0]+' ／ 供給計画',regionTotals(z)+row('設置容量',z.installed.toLocaleString('ja-JP')+' MW')+row('停止中の容量',(z.installed-z.capacity).toLocaleString('ja-JP')+' MW')+'<small>負荷量は基礎需要と接続済みの需要（蓄電池の充電を含む）の合計です。負荷上限は地域内の変電所で使える容量の合計です。接続可否は電圧・送電経路でも変わります。</small>'+row('地域経済指数',t.index.toFixed(2))+row('人口指数',t.pop.toFixed(2))+row('人口の基準変化',t.trend+' ポイント／年')+row('進出工場 ／ 撤退',t.started+' ／ '+t.closed+' 件')+row('接続見送り',t.lost+' 件')+row('地域内の連続逼迫',t.stress+'か月')+plantWatch(k)+(t.last?card(t.last):'')+title('地域経済の推移')+trendChart(t)+title('負荷率90%以上の設備')+(z.sites.sort((a,b)=>b.ratio-a.ratio).map(a=>btn(row(label(a.i),(100*a.ratio).toFixed(1)+' % ›'),'site('+a.i+')','card')).join('')||card('現在、逼迫している設備はありません'))+title('地域の申請')+(pending().filter(a=>s.sites[a.i].area===k).map(appCard).join('')||card('未回答の申請はありません'))+btn('地域の概略図へ',"go(0);region('"+k+"')",'wide'))
 }
 function regionalBoard(){
  let zones=townStatus(),t=tightCount(zones)
- return '<div class="mission"><small>安定供給と地域の成長</small>'+row('連続供給',s.streak+' か月')+row('地域経済指数',economy().toFixed(2))+row('逼迫設備',t+' 件')+'<small>最長 '+s.best+'か月 ／ 当年度 '+gradeYear(ledger())+'</small></div>'+title('地域別の状況')+'<small>人口・経済は開始時を100とするゲーム内指数。契約需要または時間別の差引負荷が使用可能容量の90%以上で逼迫します。</small>'+
+ return '<div class="mission"><small>安定供給と地域の成長</small>'+row('連続供給',s.streak+' か月')+row('地域経済指数',economy().toFixed(2))+row('逼迫設備',t+' 件')+'<small>最長 '+s.best+'か月 ／ 当年度 '+gradeYear(ledger())+'</small></div>'+title('地域別の状況')+'<small>負荷量は基礎需要と接続済み需要の合計、上限は停止分を除く変電所容量の合計です。地域全体に余裕があっても、個別の設備が逼迫することがあります。</small>'+
  Object.entries(s.towns).map(([k,v])=>{
  let z=zones[k]
  return btn(row(s.office?branchName(k)+(s.office===k?"（担当）":"（自動）"):areas[k][0],tag(v.index<95?'衰退傾向':z.tight?'逼迫 '+z.tight+'件':v.index>=101?'成長中':'安定',v.index<95||z.tight?'warn':''))+
- row('人口 '+v.pop.toFixed(1)+'　経済 '+v.index.toFixed(1),'最大 '+(z.peak*100).toFixed(1)+' % ›')+bar(z.peak*100),'regionView(\''+k+'\')','card')
- }).join('')+'<details><summary>地域への影響と評価の仕組み</summary><p>人口は地域ごとに変化し、基礎需要の60%に反映します。需要の接続で経済指数が上がり、辞退・失効や供給逼迫が続くと下がります。半年ごとに工場の進出申請があります。操業3年以降、接続先か上位の同じ変電所で負荷率90%以上が12か月続くか、地域経済指数が92を下回ると撤退対象です。同じ地域の撤退は12か月以上空けます。需要の目安は各設備の基礎需要と接続済み需要を合算した参考値です。</p></details>'
+ regionTotals(z)+row('設備の最大負荷率',(z.peak*100).toFixed(1)+' %')+bar(z.peak*100)+row('人口 '+v.pop.toFixed(1)+'　経済 '+v.index.toFixed(1),'詳細 ›'),'regionView(\''+k+'\')','card')
+ }).join('')+'<details><summary>地域への影響と評価の仕組み</summary><p>人口は地域ごとに変化し、基礎需要の60%に反映します。需要の接続で経済指数が上がり、辞退・失効や供給逼迫が続くと下がります。半年ごとに工場の進出申請があります。操業3年以降、接続先か上位の同じ変電所で負荷率90%以上が12か月続くか、地域経済指数が92を下回ると撤退対象です。同じ地域の撤退は12か月以上空けます。人口・経済は開始時を100とする指数です。設備の最大負荷率は、契約需要と時間別の差引負荷の大きい方を使用可能容量で割った地域内の最大値です。90%以上で逼迫と判定します。負荷量には先行接続分と蓄電池の充電を含み、工事待ちの未接続分は除きます。上位変電所を経由する契約は接続地域で一度だけ数えます。</p></details>'
 }
 
 function gradeYear(b){
@@ -2913,7 +2928,7 @@ if(tab===1)h=applications()
 if(tab===2)h=assets()
 if(tab===3)h=branchPanel()+workBoard()
 if(tab===4)h=accounts()
-page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v36 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===3&&typeof document!=='undefined'){let el=document.getElementById('jobQuery');if(el)el.value=workQuery}if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
+page.innerHTML=(!stored?card('保存できません。ブラウザの保存設定をご確認ください。'):'')+h+'<center><small>系統計画室 v37 ／ 非公式シミュレーション　·　'+(stored?'端末に自動保存':'保存停止中')+'</small></center>';if(tab===3&&typeof document!=='undefined'){let el=document.getElementById('jobQuery');if(el)el.value=workQuery}if(tab===2&&typeof document!=='undefined')assetList();if(!tab)mountMap()}
 function resetGame(){if(s.office){if(confirm('現在の地域の進行を初期化しますか？')){let k=s.office;beginOffice(Object.keys(branches).indexOf(k),true)}return}if(confirm('この端末の進行を消去し、初期状態に戻しますか？')){s=init();hour=12;holiday=false;loadMode=false;reading=false;district=0;queueView=0;workTab=0;assetType=0;workArea=companyArea=workQuery=assetText=zone='';layer=0;zoom=1;cx=235;cy=280;focusId=-1;go(0)}}
 // 申請と、既存の予約・工事を同じ時系列で評価する。
 function newCase(){
